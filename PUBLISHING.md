@@ -80,6 +80,8 @@ push すると 1〜2 分で反映される．
   `make publish-edition PUB_FIX="図 3 の出典を追記"` のように理由を付けて実行する．
   - ファイルの追加・削除・改名はできない (URL を変えないため)．並びが変われば止まる．
   - 理由は版の `meta.yml` の `revisions` に記録され，版の頁に「訂正の記録」として出る．
+  - 出し直す前に `make -n publish-edition PUB_FIX=…` で，スライドや PDF が書き出し直されないかを見る．ox-quarto が変わっていると組み直されて
+    固定した版の見た目が変わるので，`-o _dist/slide.html -o slide-handout.pdf …` (talk.mk の講演．前からの Makefile は `-o slide.html`) で止める．
 - 内容を足したい・作り直したいときは，主題の部分 (`make publish`) に加筆するか，次の講演の版にする．
 - **講演の後に初めて出す版** (過去の講演の資料を後から公開する) も同じ道具で出せる．公開側に版がまだ無ければ固定の判定はせずに写し，
   版の `published` はその日になる (頁には講演の日と公開の日が並ぶので，特別な印は付けない)．写した時点で講演の日を過ぎているので，
@@ -115,6 +117,9 @@ include _quarto/mk/talk.mk
   は ox-quarto の `_quarto/mk/talk.mk` にあり，talk.mk が publish.mk も読む (2026-10-27)．前からの Makefile のように publish.mk を直接 include してもよい．
 - talk/ には `_quarto` と `_extensions` のリンクを張っておく (`sh <ox-quarto>/_quarto/bin/oxq-init.sh`)．道具はリンク越しに ox-quarto を見つけるので，
   `OXQ` は書かなくてよい (2026-12-05)．前からの書き方 `OXQ ?= ../../../ox-quarto` と `include $(OXQ)/tools/talk.mk` (`tools/publish.mk`) も動く．
+- talk.mk を読む講演では，talk/ の `slide.html` は講演で映す**教室版** (chalkboard，演習の解答，1 本の html でない) で，公開しない．
+  公開と配布用 PDF には**配付版** `_dist/slide.html` (1 本の html) が使われる (2026-12-06)．`*_FILES` の書き方は `slide.html=…` のままでよい
+  (`PUB_DIST` に並ぶ名前は `_dist/` から写す)．`PUB_DIST` を空にしない (教室版が出てしまう)．
 
 - `*_FILES` は「元のパス (Makefile から見た相対パス)=公開側のパス」の並び．
   `PUB_FILES` の右側は主題のフォルダから，`PUB_EDITION_FILES` の右側は版のフォルダから見たパス．
