@@ -57,6 +57,8 @@ FORBIDDEN_TEXT = [
 TEXT_EXT = {".html", ".css", ".js", ".mjs", ".json", ".svg", ".yml"}
 REF_ATTR = re.compile(r'''\b(?:src|href|poster|data-src|data-iframe-src|data-background-image|data-background-iframe)\s*=\s*"([^"]*)"''')
 NOTES_RE = re.compile(r'<aside\b[^>]*class="[^"]*\bnotes\b')
+# 教室版のスライド (ox-quarto の live.yaml が入れる印．chalkboard・演習の解答つきで，公開しない．2026-12-06)
+LIVE_DECK_RE = re.compile(r"""<meta\b(?=[^>]*\bname\s*=\s*["']oxq-deck["'])(?=[^>]*\bcontent\s*=\s*["']live["'])[^>]*>""", re.I)
 CHARSET_RE = re.compile(r"""<meta\b[^>]*\bcharset\s*=|<meta\b[^>]*http-equiv\s*=\s*["']?content-type""", re.I)
 DOCTYPE_RE = re.compile(r"^\s*(?:<!--.*?-->\s*)*<!doctype\s+html", re.I | re.S)
 # 道具が作る頁 (参照の検査はしない): build-index.py と，Hugo のテーマ oxq-pages (ox-quarto/samples/publish/hugo)
@@ -269,6 +271,8 @@ def check_html(root: Path, p: Path, rel: str, text: str, notes_public: bool, is_
     elif m.start() > 1024:
         rep.warn(rel, f"文字コードの指定が先頭 1024 バイトより後ろ ({m.start()} バイト目)．"
                       "Pages では問題ないが，ほかのサーバーでは文字化けすることがある")
+    if LIVE_DECK_RE.search(text[:500_000]):
+        rep.error(rel, "教室版のスライド (oxq-deck: live．chalkboard・演習の解答つき) は公開しない．配付版 (_dist/) を写す")
     if not DOCTYPE_RE.match(text):
         rep.warn(rel, "<!doctype html> がない")
     if not notes_public and NOTES_RE.search(text):
