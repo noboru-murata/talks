@@ -16,7 +16,7 @@
 | 手元 | `~/Desktop/claude/talks/` (ox-quarto と同じ階層．講演のフォルダは `~/Desktop/claude/talk_materials/<講演>/`．publish.mk の既定の `PUB_ROOT` は ox-quarto の隣の talks なので，講演のフォルダの深さによらない) |
 | GitHub | https://github.com/noboru-murata/talks (public．main の / を Pages で公開) |
 | 公開の URL | https://noboru-murata.github.io/talks/ (主題の一覧) |
-| 共通の部品 | `~/Desktop/claude/ox-quarto/tools/` (publish.mk，oxq-publish.py，oxq-pdf.py --no-notes) |
+| 共通の部品 | ox-quarto の `_quarto/mk/` (talk.mk，publish.mk) と `_quarto/bin/` (oxq-publish.py，oxq-pdf.py --no-notes など)．講演の talk/ からは `_quarto` のリンク越しに読む (2026-12-05 に `tools/` から移した．`tools/` には古い名前のリンクが残る) |
 
 push すると 1〜2 分で反映される．
 
@@ -69,7 +69,7 @@ push すると 1〜2 分で反映される．
 | どこ | 受け持つもの |
 |---|---|
 | talks (ここ) | この約束，`tools/check.py`，`tools/build-index.py`，公開そのもの (push はユーザー) |
-| ox-quarto | `tools/publish.mk` と `tools/oxq-publish.py` (集める・写す・固定)，`oxq-pdf.py --no-notes` |
+| ox-quarto | `_quarto/mk/publish.mk` と `_quarto/bin/oxq-publish.py` (集める・写す・固定)，`oxq-pdf.py --no-notes` |
 | 各講演 | 原本の `meta.yml` (既定 `publish/meta.yml`)，Makefile の変数 |
 
 ## 4. 版の固定 (封印) と訂正
@@ -100,7 +100,6 @@ push すると 1〜2 分で反映される．
 ### Makefile (例 `talk/Makefile` の最後)
 
 ```make
-OXQ               ?= ../../../ox-quarto
 PUB_ID            := my-topic
 PUB_FILES         := companion.html=report/my-topic-companion.html \
                      companion.pdf=report/my-topic-companion.pdf \
@@ -109,11 +108,13 @@ PUB_EDITION       := 2030-01-15
 PUB_EDITION_FILES := slide.html=talk/my-topic.html \
                      slide-handout.pdf=talk/my-topic-handout.pdf \
                      ../demo/demo.html=demo/demo.html
-include $(OXQ)/tools/talk.mk
+include _quarto/mk/talk.mk
 ```
 
 - 講演の talk/Makefile は ox-quarto の `samples/talk/Makefile` (雛形) を写して作る．書き出しの規則 (slide / slide-notes / companion / bib / snapshot)
-  は `tools/talk.mk` にあり，talk.mk が publish.mk も読む (2026-10-27)．前からの Makefile のように publish.mk を直接 include してもよい．
+  は ox-quarto の `_quarto/mk/talk.mk` にあり，talk.mk が publish.mk も読む (2026-10-27)．前からの Makefile のように publish.mk を直接 include してもよい．
+- talk/ には `_quarto` と `_extensions` のリンクを張っておく (`sh <ox-quarto>/_quarto/bin/oxq-init.sh`)．道具はリンク越しに ox-quarto を見つけるので，
+  `OXQ` は書かなくてよい (2026-12-05)．前からの書き方 `OXQ ?= ../../../ox-quarto` と `include $(OXQ)/tools/talk.mk` (`tools/publish.mk`) も動く．
 
 - `*_FILES` は「元のパス (Makefile から見た相対パス)=公開側のパス」の並び．
   `PUB_FILES` の右側は主題のフォルダから，`PUB_EDITION_FILES` の右側は版のフォルダから見たパス．
@@ -240,7 +241,7 @@ talks と別のリポジトリ drafts に，中身をすべて合言葉で暗号
 | 手元 | `~/Desktop/claude/drafts/` (ox-quarto・talks と同じ階層) |
 | GitHub | https://github.com/noboru-murata/drafts (**private**．main の / を Pages で公開 (GitHub Pro)．頁は誰でも開けるので中身は暗号文だけ) |
 | URL | `https://noboru-murata.github.io/drafts/<DRAFT_ID>/<名前>/` (`<DRAFT_ID>/` は写しの名前の一覧) |
-| 部品 | ox-quarto の `tools/oxq-draft.py` (publish.mk の `make publish-draft`) |
+| 部品 | ox-quarto の `_quarto/bin/oxq-draft.py` (publish.mk の `make publish-draft`) |
 
 - 置き方: 講演側で写しを `snapshots/<名前>/` (`talk/`，`demo/` …．名前は版と同じ `YYYY-MM-DD[-b]`) に作り，
   talk/ で `make publish-draft DRAFT=<名前>`．drafts で commit と push はユーザーが手で．
