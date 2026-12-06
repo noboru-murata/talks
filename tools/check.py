@@ -36,6 +36,8 @@ ALLOWED_EXT = {
     ".woff", ".woff2", ".ttf", ".otf",
     ".mp4", ".webm",
 }
+# サイトごとに足す拡張子 (--config の allow_ext．lectures は .R .qmd .org .zip .csv)
+EXTRA_EXT: set[str] = set()
 # パスに含まれていたら誤り (大文字小文字を区別しない)
 FORBIDDEN_PATH = [
     (re.compile(r"waseda", re.I), "校章などのロゴ (商標)"),
@@ -161,6 +163,40 @@ def check_publish(meta: dict, rep: Report) -> None:
         rep.error("meta.yml", "license がない")
 
 
+SESSION_NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+
+def check_sessions(root: Path, meta: dict, rep: Report) -> None:
+    """講義 (lectures) の回の並び．下書き (status: draft) でない回の資料はすべて写されていること (2026-12-07)．"""
+    ss = meta.get("sessions")
+    if not isinstance(ss, list):
+        rep.error("meta.yml", "sessions は並び")
+        return
+    names: set[str] = set()
+    for i, s in enumerate(ss):
+        s = s or {}
+        n = s.get("n", i + 1)
+        if not isinstance(n, int) or n < 1:
+            rep.error("meta.yml", f"sessions[{i}].n ({n!r}) は 1 以上の整数")
+            continue
+        name = str(s.get("name") or f"lecture{n:02d}")
+        if not SESSION_NAME_RE.fullmatch(name):
+            rep.error("meta.yml", f"sessions[{i}] の名前 ({name}) は英小文字・数字・ハイフンだけにする")
+        if name in names:
+            rep.error("meta.yml", f"sessions の名前 {name} が重なっている")
+        names.add(name)
+        if (root / name).exists():
+            rep.error("meta.yml", f"回の頁の名前 {name} と同じ名前のファイルかフォルダがある")
+        if not s.get("title"):
+            rep.warn("meta.yml", f"sessions[{i}] ({name}) に title がない")
+        if s.get("status") == "draft":
+            continue
+        sub = Report()
+        check_items(root, {"items": s.get("items") or []}, sub, allow_empty=True)
+        for e in sub.errors:
+            rep.error("meta.yml", f"sessions[{i}] ({name}): " + e.split(": ", 1)[-1])
+
+
 def check_topic_meta(root: Path, meta: dict, rep: Report) -> None:
     tid = meta.get("id")
     if not tid:
@@ -174,7 +210,9 @@ def check_topic_meta(root: Path, meta: dict, rep: Report) -> None:
     if "editions" in meta:
         rep.error("meta.yml", "主題の meta.yml に editions を書かない (版は版のフォルダの meta.yml)")
     check_items(root, meta, rep, allow_empty=True)
-    if not meta.get("items"):
+    if "sessions" in meta:
+        check_sessions(root, meta, rep)
+    elif not meta.get("items"):
         rep.warn("meta.yml", "主題の items (加筆していく資料) が空")
     for it in meta.get("items") or []:
         top = Path(item_file((it or {}).get("path", ""))).parts[:1]
@@ -233,7 +271,7 @@ def check_files(root: Path, meta: dict, is_topic: bool, logos, snippets: list[st
             rep.error(rel, "シンボリックリンクは置かない")
             continue
         ext = p.suffix.lower()
-        if ext not in ALLOWED_EXT:
+        if ext not in ALLOWED_EXT and ext not in EXTRA_EXT:
             rep.error(rel, f"公開しない種類のファイル ({ext or '拡張子なし'})")
         for pat, why in FORBIDDEN_PATH:
             if pat.search(rel):
@@ -357,9 +395,16 @@ def main() -> int:
     ap.add_argument("dirs", nargs="+", type=Path, help="主題か版のフォルダ (meta.yml のある所)")
     ap.add_argument("--forbid-assets", action="append", type=Path, default=[],
                     help="公開しない画像の置き場 (例 _quarto/local)．中の画像が埋め込まれていないか照合する")
+    ap.add_argument("--config", type=Path,
+                    help="サイトの設定 (yaml．allow_ext: 足す拡張子の並び)．lectures/check.yml など")
     ap.add_argument("--notes-snippets", type=Path,
                     help="発表者ノートの断片 (1 行に 1 つ．publish.mk の stage が作る)．PDF に載っていないか調べる")
     a = ap.parse_args()
+    if a.config:
+        cfg = yaml.safe_load(a.config.read_text(encoding="utf-8")) or {}
+        EXTRA_EXT.update(str(e).lower() if str(e).startswith(".") else "." + str(e).lower() for e in cfg.get("allow_ext") or [])
+        if EXTRA_EXT:
+            print(f"  (このサイトで足す種類: {' '.join(sorted(EXTRA_EXT))})")
 
     unreadable: list[str] = []
     logos = logo_fingerprints(a.forbid_assets, unreadable)
