@@ -1,7 +1,7 @@
 # 講演資料
 
 村田 昇の講演資料 (スライド・配布用 PDF・解説文・デモ) を公開する場所．
-一覧は GitHub Pages の `index.html`．
+一覧は GitHub Pages (main の `docs/`．Hugo が `static/` の各講演の `meta.yml` から組む)．
 
 ## ライセンス
 

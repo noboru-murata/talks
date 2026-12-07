@@ -1,21 +1,22 @@
 # 公開の約束 (PUBLISHING.md)
 
 このリポジトリ (talks) は講演資料を GitHub Pages で公開するためのもの．
-**ここには，各講演の `make publish` / `make publish-edition` が写したものと，
-`tools/build-index.py` が作る頁だけを置く．手で直さない．**
+**ここには，各講演の `make publish` / `make publish-edition` が `static/` に写したものと，
+Hugo の設定・hugo が組んだ頁 (`docs/`) だけを置く．`static/` と `docs/` は手で直さない．**
 講演の原本 (org・計算・コード) は各講演の private リポジトリにある．
 
 この文書は，公開側 (talks) と講演側 (各講演のリポジトリ) と ox-quarto の
 三者の取り決めである．どの作業からも手元のファイルとして読めるよう，ここに置く．
-決定: 2026-10-11．主題と版の形に改めた: 2026-10-12．
+決定: 2026-10-11．主題と版の形に改めた: 2026-10-12．頁を Hugo で組むようにした (build-index.py から): 2026-12-07．
 
 ## 0. 場所
 
 | | |
 |---|---|
 | 手元 | `~/Desktop/claude/talks/` (ox-quarto と同じ階層．講演のフォルダは `~/Desktop/claude/talk_materials/<講演>/`．publish.mk の既定の `PUB_ROOT` は ox-quarto の隣の talks なので，講演のフォルダの深さによらない) |
-| GitHub | https://github.com/noboru-murata/talks (public．main の / を Pages で公開) |
+| GitHub | https://github.com/noboru-murata/talks (public．main の /docs を Pages で公開．2026-12-07 まで main の /) |
 | 公開の URL | https://noboru-murata.github.io/talks/ (主題の一覧) |
+| 頁の型 | ox-quarto の `hugo/themes/oxq-pages` (lectures と共通のテーマ．`hugo.toml` の `themesDir` で指す)．頁の中身と見た目は build-index.py のときと同じ (右下に白黒の切り替えが増えた) |
 | 共通の部品 | ox-quarto の `_quarto/mk/` (talk.mk，publish.mk) と `_quarto/bin/` (oxq-publish.py，oxq-pdf.py --no-notes など)．講演の talk/ からは `_quarto` のリンク越しに読む (2026-12-05 に `tools/` から移した．`tools/` には古い名前のリンクが残る) |
 
 push すると 1〜2 分で反映される．
@@ -29,28 +30,32 @@ push すると 1〜2 分で反映される．
   後から変わらない**よう，講演の日の翌日から固定する (4)．
 
     talks/
-    ├── index.html                  主題の一覧 (build-index が作る．最新の講演の日付の新しい順)
-    ├── site.yml                    一覧の題と説明
-    ├── PUBLISHING.md / README.md / LICENSE / LICENSE-CODE / .nojekyll / Makefile
-    ├── tools/                      check.py (公開前の検査)，build-index.py (頁を作る)
-    └── physics-informed-ml/        主題 (id)
-        ├── index.html              主題の頁 (build-index が作る): 概要，最新の資料，講演の版の一覧
-        ├── meta.yml                主題の情報 (make publish が書く)
-        ├── report/…  demo/…        加筆していく資料 (make publish が書く)
-        └── 2026-10-19/             講演の版 (make publish-edition が書く)
-            ├── index.html          版の頁 (build-index が作る): その講演の資料，最新の資料への案内，訂正の記録
-            ├── meta.yml            版の情報
-            ├── talk/physics-informed-ml.html, talk/physics-informed-ml-handout.pdf
-            └── demo/clothoid-pinn.html   スライドが ../demo/ で読むので，版の中に固定して写す
+    ├── hugo.toml                   Hugo の設定 (一覧の題と説明は [params])
+    ├── content/_content.gotmpl     static/ の meta.yml から主題と版の頁を作る (lectures と同じファイル)
+    ├── PUBLISHING.md / README.md / LICENSE / LICENSE-CODE / Makefile
+    ├── tools/                      check.py (公開前の検査)，build-index.py (旧形式の頁．今は使わない．試験の写しが使う)
+    ├── static/                     各講演の make publish・make publish-edition が書く (手で直さない)
+    │   ├── .nojekyll
+    │   └── physics-informed-ml/    主題 (id)
+    │       ├── meta.yml            主題の情報 (make publish が書く)
+    │       ├── report/…  demo/…    加筆していく資料 (make publish が書く)
+    │       └── 2026-10-19/         講演の版 (make publish-edition が書く)
+    │           ├── meta.yml        版の情報
+    │           ├── talk/physics-informed-ml.html, talk/physics-informed-ml-handout.pdf
+    │           └── demo/clothoid-pinn.html   スライドが ../demo/ で読むので，版の中に固定して写す
+    └── docs/                       hugo が組んだもの (GitHub Pages)．static/ の資料と，一覧・主題・版の頁 (index.html)．手で直さない
+
+  URL は `static/` を除いた並び (`static/physics-informed-ml/2026-10-19/` → `…/talks/physics-informed-ml/2026-10-19/`)．
+  頁: 一覧 (最新の講演の日付の新しい順)，主題の頁 (概要，最新の資料，講演の版の一覧)，版の頁 (その講演の資料，最新の資料への案内，訂正の記録)．
 
 - **主題の id** は英小文字・数字・ハイフン (例 `physics-informed-ml`)．URL になるので一度決めたら変えない．
 - **版の名前**は講演の日付 `YYYY-MM-DD`．同じ日に 2 つ目があれば `YYYY-MM-DD-b`，`-c` …
   主題の部分には，この形の名前のフォルダを置かない．
 - **書き手を分ける**: 主題の部分は `make publish`，版の中は `make publish-edition`，
-  `index.html` は `tools/build-index.py` だけが書く．
+  頁 (`docs/` の index.html) は hugo だけが書く．
 - **並びは原本での相対位置を保つ**: スライドが `../demo/x.html` を読んでいるなら，版の中でも
   `talk/` と `demo/` を兄弟にする (パスを書き換えない)．版の中の参照は版のフォルダの中で閉じる．
-  主題の部分から版の中は参照しない (版の頁と主題の頁は build-index が結ぶ)．
+  主題の部分から版の中は参照しない (版の頁と主題の頁はテーマが結ぶ)．
 
 ## 2. URL の約束
 
@@ -68,7 +73,7 @@ push すると 1〜2 分で反映される．
 
 | どこ | 受け持つもの |
 |---|---|
-| talks (ここ) | この約束，`tools/check.py`，`tools/build-index.py`，公開そのもの (push はユーザー) |
+| talks (ここ) | この約束，`tools/check.py`，`hugo.toml`，`docs/` を組むこと，公開そのもの (push はユーザー) |
 | ox-quarto | `_quarto/mk/publish.mk` と `_quarto/bin/oxq-publish.py` (集める・写す・固定)，`oxq-pdf.py --no-notes` |
 | 各講演 | 原本の `meta.yml` (既定 `publish/meta.yml`)，Makefile の変数 |
 
@@ -131,8 +136,8 @@ include _quarto/mk/talk.mk
 
 | コマンド | すること |
 |---|---|
-| `make publish` | 主題の部分を `talks/<主題>/` に写す (`rsync --delete`．版のフォルダと頁は消さない) |
-| `make publish-edition` | 版を `talks/<主題>/<版>/` に写す (その版のフォルダの中だけ)．固定後は `PUB_FIX` が要る |
+| `make publish` | 主題の部分を `talks/static/<主題>/` に写す (`rsync --delete`．版のフォルダと頁は消さない) |
+| `make publish-edition` | 版を `talks/static/<主題>/<版>/` に写す (その版のフォルダの中だけ)．固定後は `PUB_FIX` が要る |
 | `make publish-all` | 上の 2 つを続けて (初めての公開と講演の当日に)．主題がまだ無いと `publish-edition` は止まる |
 | `make publish-diff` / `make publish-edition-diff` | 調べたうえで，変わる所を表示するだけ |
 | `make publish-check` / `make publish-edition-check` | 仮置き場 (`_publish/`) に集めて調べるだけ |
@@ -141,7 +146,7 @@ include _quarto/mk/talk.mk
 | `make publish-qr` | 版の頁の URL (`PUB_URL_BASE/PUB_ID/PUB_EDITION/`) の QR コードを `PUB_QR` (既定 `figs/qr-edition.svg`) に作り，org に貼る `#+QUARTO_QR` の 2 行を表示する．公開の前に使える |
 | `make publish-draft DRAFT=<名前>` | 議論用 (非公開) の写し `../snapshots/<名前>/` を合言葉で暗号化して drafts に置く (10)．`make draft-pass` で講演の合言葉を先に作る |
 
-どれも最後に `index.html` (一覧・主題・版の頁) を作り直す．そのあと talks で `git diff` を見て，
+どれも最後に hugo で `docs/` (一覧・主題・版の頁と資料) を組み直す (talks に `hugo.toml` があれば．publish.mk の `PUB_SITE=hugo`)．そのあと talks で `git diff` を見て，
 ユーザーが commit と push をする．並列 (`make -j`) では動かさない．
 
 ### meta.yml (講演側の原本 `publish/meta.yml`．主題の情報と全部の版を 1 つに)
@@ -177,8 +182,8 @@ editions:                     # 講演の版．キーは版の名前 (引用符�
 - `path` にはデモの指定 (`?set=…` や `#…`) を付けてよい．check.py はその前のファイルがあるかを確かめる (2026-11-19)．
   `?` や `:` を含む値は引用符で囲む (例 `{kind: demo, path: "demo/atlas.html?set=x", label: "デモ"}`．囲まないと YAML として読めないことがある)．
 - 公開側には，この原本から次の 2 つが作られる (手で書かない):
-  - `<主題>/meta.yml`: `editions` を除いたもの＋ `id`・`updated`．版の一覧は持たない (build-index がフォルダから集める)．
-  - `<主題>/<版>/meta.yml`: その版の項目＋ `edition`・`topic`・`date`・`title`・`license`・`publish` (主題の値を引き継ぎ，
+  - `static/<主題>/meta.yml`: `editions` を除いたもの＋ `id`・`updated`．版の一覧は持たない (テーマがフォルダから集める)．
+  - `static/<主題>/<版>/meta.yml`: その版の項目＋ `edition`・`topic`・`date`・`title`・`license`・`publish` (主題の値を引き継ぎ，
     版の上書きを反映)・`published` (初めて公開した日)・`revisions` (訂正の記録)．
 
 ## 7. 公開前の検査 (`tools/check.py`．publish のたびに必ず通る)
@@ -202,7 +207,7 @@ talks で `make check` を実行すると，すべての主題とその中の版
    Quarto の embed-resources はスクリプトを指定より前に埋め込み，charset を送らないサーバーで文字化けする)．
    `<!doctype html>` が無ければ警告．
 7. **相対参照**: 実在するファイルを指すこと．版の中の参照は版のフォルダの中で閉じること．
-   主題の部分から版の中を参照しないこと．build-index が作る頁は除く．
+   主題の部分から版の中を参照しないこと．hugo が作る頁は除く．
 8. **meta.yml**:
    - 主題: `id` がフォルダ名と同じ，`title`・`license`，`items` のパスが実在，`editions` を持たない．
    - 版: `edition` がフォルダ名 (`YYYY-MM-DD[-b]`) と同じ，`date` がその日付，`topic` が主題のフォルダ名，

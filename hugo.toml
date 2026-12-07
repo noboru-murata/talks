@@ -1,0 +1,20 @@
+# talks の Hugo の設定 (2026-12-07 に build-index.py から移した)．頁はテーマ oxq-pages (ox-quarto/hugo/themes) が
+# static/<主題>/meta.yml と static/<主題>/<版>/meta.yml から作る．
+# 組み方: このフォルダで hugo (Homebrew の hugo v0.168 以降)．docs/ に書き出し，GitHub Pages は main の /docs．
+# 取り決めは PUBLISHING.md．static/ は各講演の make publish・make publish-edition だけが書く (手で直さない)．
+baseURL = "https://noboru-murata.github.io/talks/"
+locale = "ja"
+title = "講演資料"
+theme = "oxq-pages"
+themesDir = "../ox-quarto/hugo/themes"
+publishDir = "docs"
+cleanDestinationDir = true   # static/ から消えたファイルを docs/ からも消す
+disablePathToLower = true
+disableKinds = ["taxonomy", "term", "rss", "sitemap", "404"]
+
+[params]
+description = "村田 昇の講演のスライド・配布用 PDF・解説文・デモ"
+footer = "資料は CC BY-NC 4.0，コードは MIT (README)．"
+
+[markup.goldmark.renderer]
+unsafe = true
