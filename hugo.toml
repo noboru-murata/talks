@@ -15,6 +15,7 @@ disableKinds = ["taxonomy", "term", "rss", "sitemap", "404"]
 [params]
 description = "村田 昇の講演のスライド・配布用 PDF・解説文・デモ"
 footer = "資料は CC BY-NC 4.0，コードは MIT (README)．"
+talks_label = "学外での講演"   # 一覧の上の段の見出し (研究紹介・論文解説がまだ無くても出す．2026-12-07)
 
 [params.home]   # 一覧の頁の上に出すトップの頁 (official-site) へのリンク (2026-12-07)
 url = "https://noboru-murata.github.io/"
