@@ -71,7 +71,7 @@ article.course .links a{color:var(--ct,color-mix(in srgb,var(--c) 78%,#000));bac
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) article.course .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}}
 :root[data-theme=dark] article.course .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}
 .small.bk{margin:.8rem 0 0}
-/* 白黒の切り替え (右下の丸いボタン．既定は OS の設定に従う．選んだものは localStorage の oxq-theme に．2026-12-07) */
+/* 白黒の切り替え (右下の丸いボタン．既定は OS の設定に従う．選んだものは localStorage の colorscheme に (トップの頁の hugo-coder と共有)．2026-12-07) */
 :root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 .theme-toggle{position:fixed;right:1rem;bottom:1rem;z-index:10;width:2.4rem;height:2.4rem;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.15);opacity:.85}
 .theme-toggle:hover,.theme-toggle:focus-visible{opacity:1;outline:2px solid var(--accent)}
@@ -88,7 +88,7 @@ a.ext::after{content:" \2197";font-size:.8em}
 @media (max-width:640px){article.course.row{grid-template-columns:1fr}}
 article.course .nolink{color:var(--fg)}
 </style>
-<script>try{var t=localStorage.getItem("oxq-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script>try{var t=localStorage.getItem("colorscheme")||localStorage.getItem("oxq-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
 <body>
 <main>
@@ -107,7 +107,7 @@ article.course .nolink{color:var(--fg)}
 <footer>資料は CC BY-NC 4.0，コードは MIT (README)．<br>この頁は Hugo (テーマ oxq-pages) が meta.yml から作る．</footer>
 </main>
 <button type="button" class="theme-toggle" aria-label="白黒を切り替える" title="白黒を切り替える"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
-<script>document.querySelector('.theme-toggle').addEventListener('click',function(){var r=document.documentElement,t=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),n=t==='dark'?'light':'dark';r.setAttribute('data-theme',n);try{localStorage.setItem('oxq-theme',n)}catch(e){}});</script>
+<script>document.querySelector('.theme-toggle').addEventListener('click',function(){var r=document.documentElement,t=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),n=t==='dark'?'light':'dark';r.setAttribute('data-theme',n);try{localStorage.setItem("colorscheme",n)}catch(e){}});</script>
 
 </body>
 </html>

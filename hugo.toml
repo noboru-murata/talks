@@ -17,8 +17,8 @@ description = "村田 昇の講演のスライド・配布用 PDF・解説文・
 footer = "資料は CC BY-NC 4.0，コードは MIT (README)．"
 
 [params.home]   # 一覧の頁の上に出すトップの頁 (official-site) へのリンク (2026-12-07)
-url = "https://noboru-murata.github.io/ja/"
-label = "村田 昇のホームページ"
+url = "https://noboru-murata.github.io/"
+label = "Noboru Murata"
 
 [markup.goldmark.renderer]
 unsafe = true
