@@ -45,6 +45,7 @@ FORBIDDEN_PATH = [
     (re.compile(r"(^|/)local(/|$)"), "local/ (配布しないファイル)"),
     (re.compile(r"(^|/)notes(/|$)"), "notes/ (作業メモ)"),
     (re.compile(r"(^|/)\."), "隠しファイル"),
+    (re.compile(r" [0-9]+(\.[^/]*)?$"), "Finder・iCloud の複製の名前 (「index 2.html」など．同期の衝突で増えたもの)"),
 ]
 # 文書の中に含まれていたら誤り
 FORBIDDEN_TEXT = [
