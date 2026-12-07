@@ -87,6 +87,12 @@ article.course .lab{font-size:.78rem;color:var(--muted);align-self:center}
 a.ext::after{content:" \2197";font-size:.8em}
 @media (max-width:640px){article.course.row{grid-template-columns:1fr}}
 article.course .nolink{color:var(--fg)}
+/* 長い一覧の「さらに表示」と絞り込み (partial plist-js．2026-12-07) */
+.plist-more{margin:.8rem 0 0;padding:.3rem .9rem;border:1px solid var(--line);border-radius:999px;background:var(--chip);color:var(--accent);cursor:pointer;font:inherit;font-size:.9rem}
+.plist-more:hover{outline:1px solid var(--accent)}
+.plist>[hidden],.plist-more[hidden]{display:none!important}
+.plist-filter{display:block;width:100%;max-width:22rem;margin:.3rem 0 .4rem;padding:.35rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:.9rem}
+p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
 </style>
 <script>try{var t=localStorage.getItem("colorscheme")||localStorage.getItem("oxq-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
@@ -96,6 +102,7 @@ article.course .nolink{color:var(--fg)}
 <header><h1>講演資料</h1>
 <p>村田 昇の講演のスライド・配布用 PDF・解説文・デモ</p>
 </header>
+<div class="plist">
 <article id="llm-atlas">
 <h2><a href="llm-atlas/">大規模言語モデルの地図</a></h2>
 <p class="sub">言語モデルを確率分布の族として並べる</p>
@@ -132,6 +139,38 @@ article.course .nolink{color:var(--fg)}
 <p class="ev">最新の講演: <time datetime="2025-12-15">2025-12-15</time>　RIMS 共同研究 (公開型)「関数空間論とその周辺」(京都大学数理解析研究所)　講演</p>
 <ul class="links"><li><a href="transformer-attention/2025-12-15/">最新の講演の資料</a></li><li><a href="transformer-attention/">解説・デモ・講演の一覧</a></li></ul>
 </article>
+</div>
+
+<script>
+(function(){
+  var STEP= 6 ,FILTER= 15 ;
+  document.querySelectorAll('.plist').forEach(function(box){
+    var items=[].slice.call(box.children).filter(function(e){return e.tagName==='ARTICLE'});
+    if(items.length<=STEP)return;
+    var shown=STEP,q='';
+    var more=document.createElement('button');more.type='button';more.className='plist-more';
+    var input=null;
+    function draw(){
+      var hits=items.filter(function(e){return !q||e.textContent.toLowerCase().indexOf(q)>=0});
+      items.forEach(function(e){e.hidden=true});
+      hits.forEach(function(e,i){e.hidden=!q&&i>=shown});
+      var rest=q?0:hits.length-shown;
+      more.hidden=rest<=0;more.textContent='さらに表示 (あと '+rest+' 件)';
+      if(input)input.setAttribute('aria-label','絞り込み ('+hits.length+' 件)');
+    }
+    more.addEventListener('click',function(){shown+=STEP;draw()});
+    if(items.length>FILTER){
+      input=document.createElement('input');input.type='search';input.className='plist-filter';
+      input.placeholder='絞り込み (題・副題・会場など)';
+      input.addEventListener('input',function(){q=input.value.trim().toLowerCase();draw()});
+      box.parentNode.insertBefore(input,box);
+    }
+    box.parentNode.insertBefore(more,box.nextSibling);
+    draw();
+  });
+})();
+</script>
+
 
 <footer>資料は CC BY-NC 4.0，コードは MIT (README)．<br>この頁は Hugo (テーマ oxq-pages) が meta.yml から作る．</footer>
 </main>

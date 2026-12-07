@@ -214,7 +214,25 @@ def check_topic_meta(root: Path, meta: dict, rep: Report) -> None:
     if "sessions" in meta:
         check_sessions(root, meta, rep)
     elif not meta.get("items"):
-        rep.warn("meta.yml", "主題の items (加筆していく資料) が空")
+        rep.warn("meta.yml", "主題の items (解説・デモ) が空")
+    # 主題の種類 (2026-12-07): 無し・talk (学外での講演)，intro (研究紹介)，paper (論文解説)，course・book (lectures)
+    kind = meta.get("kind")
+    if kind is not None and kind not in ("talk", "intro", "paper", "course", "book"):
+        rep.error("meta.yml", f"kind ({kind}) は talk・intro・paper (講演) か course・book (講義) にする")
+    if kind in ("intro", "paper"):
+        if not meta.get("items"):
+            rep.error("meta.yml", f"kind: {kind} の主題は items (スライドなど) が要る")
+        rel = meta.get("related")
+        if rel is not None:
+            if not ID_RE.fullmatch(str(rel)):
+                rep.error("meta.yml", f"related ({rel}) は主題の id (英小文字・数字・ハイフン)")
+            elif not (root.parent / str(rel) / "meta.yml").exists():
+                rep.warn("meta.yml", f"related の主題 {rel} が公開側に見当たらない (隣の {rel}/meta.yml)")
+        pap = meta.get("paper")
+        if pap is not None and not (isinstance(pap, dict) and (pap.get("url") or pap.get("doi"))):
+            rep.error("meta.yml", "paper には url か doi を書く (例 paper: {doi: 10.xxxx/…, cite: 著者 (年) 題．誌名})")
+    elif "related" in meta or "paper" in meta:
+        rep.warn("meta.yml", "related・paper は kind: intro / paper の主題で使う")
     for it in meta.get("items") or []:
         top = Path(item_file((it or {}).get("path", ""))).parts[:1]
         if top and EDITION_RE.fullmatch(top[0]):

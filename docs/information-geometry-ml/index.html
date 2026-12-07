@@ -87,6 +87,12 @@ article.course .lab{font-size:.78rem;color:var(--muted);align-self:center}
 a.ext::after{content:" \2197";font-size:.8em}
 @media (max-width:640px){article.course.row{grid-template-columns:1fr}}
 article.course .nolink{color:var(--fg)}
+/* 長い一覧の「さらに表示」と絞り込み (partial plist-js．2026-12-07) */
+.plist-more{margin:.8rem 0 0;padding:.3rem .9rem;border:1px solid var(--line);border-radius:999px;background:var(--chip);color:var(--accent);cursor:pointer;font:inherit;font-size:.9rem}
+.plist-more:hover{outline:1px solid var(--accent)}
+.plist>[hidden],.plist-more[hidden]{display:none!important}
+.plist-filter{display:block;width:100%;max-width:22rem;margin:.3rem 0 .4rem;padding:.35rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:.9rem}
+p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
 </style>
 <script>try{var t=localStorage.getItem("colorscheme")||localStorage.getItem("oxq-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>

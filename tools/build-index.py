@@ -11,7 +11,7 @@
 
 作るもの:
     index.html                    主題の一覧 (最新の版の日付の新しい順)
-    <主題>/index.html             主題の頁: 概要，加筆していく資料，講演の版の一覧 (新しい順)
+    <主題>/index.html             主題の頁: 概要，解説・デモ (当日の補足)，講演の版の一覧 (新しい順)
     <主題>/<版>/index.html        版の頁: その講演の資料，最新の資料への案内，訂正の記録
 
 サイト全体の題などは site.yml．主題は <主題>/meta.yml (edition が無いもの)，
@@ -229,7 +229,7 @@ def edition_page(root: Path, site: dict, t: dict, ed: dict) -> None:
     body.append('<h2 class="sec">この講演の資料</h2>')
     body.append(chips(ed.get("items")))
     note = (f'この頁の資料は講演の時点のまま固定している．'
-            f'加筆した最新の解説・デモは <a href="../">{e(m.get("title"))}</a> の頁にある．')
+            f'解説・デモと講演の一覧は <a href="../">{e(m.get("title"))}</a> の頁にある．')
     body.append(f'<p class="note">{note}</p>')
     if m.get("items"):
         body.append(chips(m["items"], "../"))

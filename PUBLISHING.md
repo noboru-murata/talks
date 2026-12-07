@@ -25,7 +25,8 @@ push すると 1〜2 分で反映される．
 
 同じ主題の資料は，講演を重ねるたびに拡張版として増えていく．そこで二つに分ける．
 
-- **主題** (`<主題>/`): 解説文・デモなど**加筆していくもの**．常に最新．一覧には主題が 1 つだけ出る．
+- **主題** (`<主題>/`): 解説文・デモなど**その講演の補足**．常に最新だが，当日使ったものと小さな修正に留める (2026-12-07)．一覧には主題が 1 つだけ出る．
+  講演の後に加筆していく拡張版は，別の主題 (研究紹介．11) にする．
 - **講演の版** (`<主題>/<版>/`): その講演で見せたスライド・配布物．**講演の場で見せた URL の先が
   後から変わらない**よう，講演の日の翌日から固定する (4)．
 
@@ -38,7 +39,7 @@ push すると 1〜2 分で反映される．
     │   ├── .nojekyll
     │   └── physics-informed-ml/    主題 (id)
     │       ├── meta.yml            主題の情報 (make publish が書く)
-    │       ├── report/…  demo/…    加筆していく資料 (make publish が書く)
+    │       ├── report/…  demo/…    解説・デモ (当日の補足．make publish が書く)
     │       └── 2026-10-19/         講演の版 (make publish-edition が書く)
     │           ├── meta.yml        版の情報
     │           ├── talk/physics-informed-ml.html, talk/physics-informed-ml-handout.pdf
@@ -87,7 +88,8 @@ push すると 1〜2 分で反映される．
   - 理由は版の `meta.yml` の `revisions` に記録され，版の頁に「訂正の記録」として出る．
   - 出し直す前に `make -n publish-edition PUB_FIX=…` で，スライドや PDF が書き出し直されないかを見る．ox-quarto が変わっていると組み直されて
     固定した版の見た目が変わるので，`-o _dist/slide.html -o slide-handout.pdf …` (talk.mk の講演．前からの Makefile は `-o slide.html`) で止める．
-- 内容を足したい・作り直したいときは，主題の部分 (`make publish`) に加筆するか，次の講演の版にする．
+- 内容を足したい・作り直したいときは，研究紹介の主題 (11．`kind: intro`，`related:` でこの講演を指す) に加筆するか，次の講演の版にする．
+  主題の部分 (`make publish`) は当日の補足と小さな修正に留める (2026-12-07)．
 - **講演の後に初めて出す版** (過去の講演の資料を後から公開する) も同じ道具で出せる．公開側に版がまだ無ければ固定の判定はせずに写し，
   版の `published` はその日になる (頁には講演の日と公開の日が並ぶので，特別な印は付けない)．写した時点で講演の日を過ぎているので，
   **その場で固定**される．出す前に主題を `make publish` で作り，`make publish-edition-check` で中身を確かめてから `make publish-edition` する
@@ -163,7 +165,7 @@ license: CC-BY-NC-4.0
 publish:                      # 既定．版ごとに上書きできる
   notes: false                # 発表者ノートを公開するか．既定 false
   figures_cleared: true       # 他人の図の引用を確かめたら true (8 の人の確認)．true でないと公開できない
-items:                        # 主題の部分 (加筆していくもの)．path は <主題>/ から見た相対パス
+items:                        # 主題の部分 (解説・デモ．当日の補足)．path は <主題>/ から見た相対パス
   - {kind: report,     path: report/physics-informed-ml-review.html, label: 解説}
   - {kind: report-pdf, path: report/physics-informed-ml-review.pdf,  label: 解説 (PDF)}
   - {kind: demo,       path: demo/clothoid-pinn.html,                label: デモ}
@@ -269,3 +271,33 @@ talks と別のリポジトリ drafts に，中身をすべて合言葉で暗号
   GitHub Pro が切れると private のリポジトリの Pages は止まる (そのときは public にするか契約を戻す)．
 - 限界: 合言葉が漏れたら，その講演の今置いてある写しが読める．漏れたら合言葉を変えて全部の写しを出し直す
   (一度取られた暗号文は戻らない)．研究が公開された写しは drafts から消す．
+
+## 11. 研究紹介・論文解説 (学内で使う資料．2026-12-07)
+
+学外での講演の拡張版や，自分の論文の解説のスライドを，大学院の講義・模擬講義などの研究紹介で使うための置き場．
+**ユーザーの決定** (2026-12-07):
+
+- 一覧の頁の上の段は「学外での講演」(今までの主題．当日使ったものと小さな訂正だけ)，下の段は「研究紹介・論文解説」．
+- 下の段の 1 件は talks の主題 (`static/<id>/`．URL `…/talks/<id>/`)．`meta.yml` の `kind` が `intro` (研究紹介) か `paper` (論文解説)．
+- いつも最新で，**版は作らない** (`make publish` だけ)．学内で使った日付や場 (授業名・模擬講義の行き先) は頁に出さない．QR コードは要らない．
+- 講演の後の加筆はここにする．もとの講演は `related: <講演の主題>` で指す (一覧と頁に「もとの講演」，講演の側に「拡張版」のボタンが出る)．
+- 一覧はどの段も最初の 6 件だけを出し，「さらに表示」で 6 件ずつ足す．15 件を超えた段には絞り込みの欄が出る (JavaScript が無ければ全件)．
+  並びは上の段が最新の講演の日付順，下の段が更新の新しい順．
+
+講演側の書き方 (`publish/meta.yml`．講演と同じ雛形・talk.mk・publish.mk を使い，`editions` と `PUB_EDITION*` は書かない):
+
+```yaml
+title: 機械学習と情報幾何 (拡張版)
+subtitle: 学習機械の推定を幾何学的に見る
+kind: intro                   # intro (研究紹介) / paper (論文解説)
+related: information-geometry-ml   # もとの学外の講演 (任意)
+# paper: {doi: 10.xxxx/xxxx, cite: "著者 (年) 題．誌名"}   # 論文解説のとき (url: … でもよい)
+license: CC-BY-NC-4.0
+publish: {notes: false, figures_cleared: true}
+items:                        # 1 つ以上要る (path は <id>/ から見た相対パス)
+  - {kind: slides, path: talk/information-geometry-ml-ext.html, label: スライド}
+  - {kind: demo,   path: demo/xxx.html,                         label: デモ}
+```
+
+- 検査 (check.py): `kind` は talk・intro・paper (と lectures の course・book)．intro・paper は items が要る．`paper` には url か doi．
+  `related` の主題が公開側に無ければ警告．
