@@ -299,5 +299,13 @@ items:                        # 1 つ以上要る (path は <id>/ から見た�
   - {kind: demo,   path: demo/xxx.html,                         label: デモ}
 ```
 
+- **講演の拡張版を同じ講演のフォルダから出す**: 講演の `talk/Makefile` に次を書き，`make publish-ext` (と `publish-ext-check`・`publish-ext-diff`)．
+  中身は `make publish PUB_ID=$(PUB_EXT_ID) PUB_META=$(PUB_EXT_META) PUB_FILES=$(PUB_EXT_FILES)` と同じで，講演の主題と版には触れない．
+  ```make
+  PUB_EXT_ID    := physics-informed-ml-ext            # 研究紹介の主題の id (講演の PUB_ID と別)
+  PUB_EXT_META  := ../publish/meta-ext.yml            # 既定．kind: intro，related: <講演の PUB_ID>
+  PUB_EXT_FILES := $(TALK).html=talk/physics-informed-ml-ext.html …   # PUB_FILES と同じ書き方
+  ```
+  講演の主題の部分 (`PUB_FILES`) からは拡張版のファイルを外して `make publish` し直す (`rsync --delete` で公開側からも消える)．
 - 検査 (check.py): `kind` は talk・intro・paper (と lectures の course・book)．intro・paper は items が要る．`paper` には url か doi．
   `related` の主題が公開側に無ければ警告．
