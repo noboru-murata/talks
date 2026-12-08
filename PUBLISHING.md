@@ -299,13 +299,23 @@ items:                        # 1 つ以上要る (path は <id>/ から見た�
   - {kind: demo,   path: demo/xxx.html,                         label: デモ}
 ```
 
-- **講演の拡張版を同じ講演のフォルダから出す**: 講演の `talk/Makefile` に次を書き，`make publish-ext` (と `publish-ext-check`・`publish-ext-diff`)．
-  中身は `make publish PUB_ID=$(PUB_EXT_ID) PUB_META=$(PUB_EXT_META) PUB_FILES=$(PUB_EXT_FILES)` と同じで，講演の主題と版には触れない．
-  ```make
-  PUB_EXT_ID    := physics-informed-ml-ext            # 研究紹介の主題の id (講演の PUB_ID と別)
-  PUB_EXT_META  := ../publish/meta-ext.yml            # 既定．kind: intro，related: <講演の PUB_ID>
-  PUB_EXT_FILES := $(TALK).html=talk/physics-informed-ml-ext.html …   # PUB_FILES と同じ書き方
+- **講演の拡張版は同じ講演のフォルダの `ext/` で作る** (2026-12-08 ユーザーの決定．llm_atlas の相談から)．
+  講演の `talk/` で `make ext-init` (talk.mk) とすると，`talk/` と並べて次ができる:
   ```
-  講演の主題の部分 (`PUB_FILES`) からは拡張版のファイルを外して `make publish` し直す (`rsync --delete` で公開側からも消える)．
+  <講演>/
+  ├── talk/        当日の原本 (slide.org，companion.org．版の元．講演の後は触らない)
+  ├── ext/         拡張版 (研究紹介) の作業場
+  │   ├── Makefile        PUB_ID := <講演の PUB_ID>-ext (EXT_ID=… で変えられる)，PUB_META := ../publish/meta-ext.yml，include talk.mk
+  │   ├── slide.org       拡張版のスライド (講演と同じ名前)
+  │   ├── companion.org   拡張版の解説 (あれば．Tufte なら #+SETUPFILE: _quarto/org/handout-latex.org)
+  │   ├── refs.bib        make bib で ext の org から作る
+  │   └── _quarto  _extensions  figs   リンク (figs は ../talk/figs を共有)
+  ├── demo/  data/  code/   講演と共有 (ext/ は talk/ と同じ深さなので ../demo/… はそのまま)
+  └── publish/meta.yml，meta-ext.yml   meta-ext.yml は make ext-init が雛形を作る (kind: intro，related: <講演の PUB_ID>)
+  ```
+  ext/ では `make`・`make slide-handout`・`make companion`・`make bib`・`make snapshot` が講演と同じ意味で動き，`make publish` で
+  talks の `static/<講演>-ext/` に写る (版は無い)．公開側の名前は `talk/<id>.html`，`talk/<id>-handout.pdf`，`report/<id>-companion.{html,pdf}`，
+  デモは `demo/…` (ext/Makefile の PUB_FILES に足す)．講演の主題の部分 (talk/ の `PUB_FILES`) からは拡張版のファイルを外して `make publish` し直す．
+  (前に用意した `make publish-ext` (talk/ から PUB_EXT_* で出す) も動くが，新しくは ext/ の形にする)
 - 検査 (check.py): `kind` は talk・intro・paper (と lectures の course・book)．intro・paper は items が要る．`paper` には url か doi．
   `related` の主題が公開側に無ければ警告．
