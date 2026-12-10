@@ -28,7 +28,7 @@
      素朴な対応付け: 前フレームで選んだ領域と最も重なる領域を選ぶ (重ならなければ重心が最も近い領域)．
      CONDENSATION: 状態 = 楕円 (中心 c，速度 g，半径 a, b，傾き θ)．状態遷移は等速度＋拡散．
        尤度 = 楕円の内側の点がどれだけ前景 (どのラベルでもよい) に含まれるか (被覆) と，外側の輪の点が前景でないこと．ラベルの番号は使わない．
-   URL: ?embed&mode=raw (左に模擬の顕微鏡像，右にセグメンテーションの結果．&only で顕微鏡像だけ)，?still&step=k (12 模擬の顕微鏡像 / 13 顕微鏡像とセグメンテーションの結果 (上下)，1 前処理の結果 / 2 タイムラプス / 3 誤りの 4 例 / 4 状態 / 5 尤度 / 6 比較 (上下) / 7 時系列 / 8 不規則な形状 / 9 形状の力学 / 10 真の分裂 / 11 2 つ目の対象 (接触と真の分裂) の粒子)，?scene=n (既定 2)，?div=t (2 つ目の対象の分裂の時刻，既定 40)，?embed&mode=track&tt=k&hold (フレーム k で止める)，?embed&mode=track，?embed (頁送り)． */
+   URL: ?embed&mode=raw (左に模擬の位相差顕微鏡画像，右にセグメンテーションの結果．&only で顕微鏡像だけ)，?still&step=k (12 模擬の顕微鏡像 / 13 顕微鏡像とセグメンテーションの結果 (上下)，1 前処理の結果 / 2 タイムラプス / 3 誤りの 4 例 / 4 状態 / 5 尤度 / 6 比較 (上下) / 7 時系列 / 8 不規則な形状 / 9 形状の力学 / 10 真の分裂 / 11 2 つ目の対象 (接触と真の分裂) の粒子)，?scene=n (既定 2)，?div=t (2 つ目の対象の分裂の時刻，既定 40)，?embed&mode=track&tt=k&hold (フレーム k で止める)，?embed&mode=track，?embed (頁送り)． */
 (function(){
 'use strict';
 var S=Story, qp=S.qp, g=S.setupCanvas();
@@ -317,13 +317,13 @@ function draw(step){
       S.tag(g,lab[i]+' (フレーム '+tt+')',v.x+8,v.y+20,'#222',13);
       S.tag(g,'誤差 '+errP2(tt).toFixed(0)+' 画素',v.x+8,v.y+v.h-10,'#a0186e',13); }); break; }
   case 12: { // 模擬の顕微鏡像 (セグメンテーションの前)
-    drawRaw(FULL,t); S.caption(g,'模擬の顕微鏡像 (フレーム '+t+'，'+clock(t)+')');
+    drawRaw(FULL,t); S.caption(g,'模擬の位相差顕微鏡画像 (フレーム '+t+'，'+clock(t)+')');
     g.fillStyle='#444'; g.font='13px sans-serif'; ['微分干渉像に似せた','灰色の像．','厚みの勾配が','明暗になる','','セグメンテーションの','前の画像'].forEach(function(s,i){ g.fillText(s,440,60+20*i); }); break; }
   case 13: { // 同じフレームの顕微鏡像とセグメンテーションの結果 (上下)
     S.resize(g,560,640); var tc=+(qp.get('tc')||14);
     var cy0=Math.max(117,Math.min(H-117,OBJ[0].path[tc][1]));
     [0,1].forEach(function(i){ var v={x:0,y:i===0?0:328,w:560,h:312,cx:210,cy:cy0,s:560/420}; if (i===0) drawRaw(v,tc); else drawSeg(v,tc); S.clip(g,v,function(){ trueOutline(v,tc); });
-      S.tag(g,i===0?'顕微鏡像 (模擬)':'セグメンテーションの結果',v.x+10,v.y+22,'#222'); });
+      S.tag(g,i===0?'位相差顕微鏡画像 (模擬)':'セグメンテーションの結果',v.x+10,v.y+22,'#222'); });
     S.tag(g,'フレーム '+tc+' ('+clock(tc)+')',400,330+290,'#333',13); break; }
   case 8: { // 不規則な形状: 細長い突起を少数の制御点では近似できない
     S.resize(g,560,470); g.fillStyle='#12141c'; g.fillRect(10,30,420,420); g.strokeStyle='#333'; g.lineWidth=2; g.strokeRect(10,30,420,420);
@@ -359,7 +359,7 @@ var mode=qp.get('mode');
 if (qp.has('still')){ draw(+(qp.get('step')||1)); return; }
 if (mode==='raw'){ var tr=+(qp.get('tt')||0), holdr=qp.has('hold'), two=!qp.has('only'); setInterval(function(){ S.resize(g,1050,700);
     if (two){ [0,1].forEach(function(i){ var v={x:i===0?0:530,y:44,w:520,h:520,cx:210,cy:210,s:520/420}; if (i===0) drawRaw(v,tr); else drawSeg(v,tr);
-      g.font='bold 22px sans-serif'; g.fillStyle='#333'; g.fillText(i===0?'顕微鏡像 (模擬)':'セグメンテーションの結果',v.x+4,30); }); }
+      g.font='bold 22px sans-serif'; g.fillStyle='#333'; g.fillText(i===0?'位相差顕微鏡画像 (模擬)':'セグメンテーションの結果',v.x+4,30); }); }
     else { var v={x:175,y:10,w:700,h:680,cx:210,cy:210,s:680/420}; drawRaw(v,tr); }
     var ev=evName(tr); g.fillStyle='#333'; g.font='18px sans-serif'; if (two) g.fillText('フレーム '+tr+'　経過 '+clock(tr)+(ev?'　(セグメンテーションの誤り: '+ev+')':''),4,600);
     else { g.fillStyle='rgba(255,255,255,0.9)'; g.font='bold 22px sans-serif'; g.fillText(clock(tr),790,40); }
