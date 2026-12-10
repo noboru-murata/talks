@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>次元縮約の比較 — データ × 方法 × 評価</title>
+<script>/* 明暗の既定は明 (スライドの明るい地に合わせる)．?theme=dark で暗く開く */
+(function () { var q = new URLSearchParams(location.search); if (q.get('theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
+<style>
+:root {
+  --bg: #fbfaf7; --panel: #ffffff; --fg: #2b2733; --muted: #77707f; --line: #e4e0ea; --accent: #6b4fa0; --accent2: #b0567a;
+  --sel: #d9480f; --hover: #111; --grid: #efecf3; --btn: #f1eef6;
+  font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
+}
+html.dark { --bg: #17151c; --panel: #201d27; --fg: #e9e5ef; --muted: #a29bad; --line: #393444; --accent: #b39ddb; --accent2: #f08fb4;
+  --sel: #ffa94d; --hover: #fff; --grid: #2a2633; --btn: #2c2836; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-size: 13px; }
+body { display: grid; grid-template-columns: 252px 1fr; grid-template-rows: 100%; overflow: hidden; }
+html.embed body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+aside { border-right: 1px solid var(--line); padding: 10px 12px; overflow-y: auto; background: var(--panel); }
+html.embed aside { display: none; }
+aside h1 { font-size: 15px; margin: 0 0 8px; }
+aside h2 { font-size: 12px; margin: 14px 0 5px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+aside label { display: block; margin: 4px 0; }
+aside select, aside input[type=number] { width: 100%; padding: 3px 4px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+aside input[type=range] { width: 100%; }
+.row { display: flex; gap: 6px; align-items: center; }
+.row > * { flex: 1; }
+button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--btn); color: var(--fg); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+.note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 6px 0; }
+.param { display: grid; grid-template-columns: 1fr 52px; gap: 4px; align-items: center; margin: 3px 0; }
+.param span { font-size: 12px; }
+.param .val { text-align: right; font-variant-numeric: tabular-nums; }
+.param select { grid-column: 2; }
+main { display: flex; gap: 10px; padding: 8px 10px; min-width: 0; min-height: 0; }
+.panel { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.panel.hidden { display: none; }
+.ptitle { font-weight: 600; font-size: 14px; height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptitle .sub { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
+.cwrap { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+canvas.map { display: block; touch-action: none; }
+.info { display: flex; gap: 8px; align-items: stretch; height: 112px; margin-top: 4px; }
+.info.hidden { display: none; }
+.mt { flex: 1; font-size: 12px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+.mt b { font-weight: 600; }
+.mt .k { color: var(--muted); }
+.mt .warn { color: var(--accent2); }
+canvas.shep { flex: 0 0 112px; }
+.play { display: flex; align-items: center; gap: 6px; height: 24px; font-size: 12px; color: var(--muted); }
+.play input { flex: 1; }
+.play.off { visibility: hidden; }
+#busy { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.08); z-index: 5; font-size: 15px; }
+#busy.show { display: flex; }
+#busy div { background: var(--panel); padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line); }
+.legend { position: absolute; left: 4px; top: 2px; font-size: 11px; color: var(--muted); pointer-events: none; line-height: 1.4; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 6px; vertical-align: -1px; }
+.hint { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--muted); pointer-events: none; }
+html.embed .hint { display: none; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>次元縮約の比較</h1>
+  <div class="note">データを選び，方法 A と B で 2 次元に置く．点の上にマウスを置くと，元の空間での 10 近傍が全ての図で光る．地図をなぞって囲むと，その点を全ての図で示す．</div>
+
+  <h2>データ</h2>
+  <select id="data"></select>
+  <div class="row" style="margin-top:4px">
+    <label>点の数 <input id="n" type="number" min="100" max="900" step="50" value="600"></label>
+    <label>雑音 <input id="noise" type="number" min="0" max="0.5" step="0.02" value="0"></label>
+  </div>
+  <div class="row"><button id="reseed">別の乱数</button><label style="flex:0 0 auto"><input id="csv" type="file" accept=".csv,.tsv,.txt" style="display:none"><button id="csvbtn">CSV…</button></label></div>
+  <div class="note" id="dataNote"></div>
+
+  <h2>方法 A</h2>
+  <select id="mA"></select>
+  <div id="pA"></div>
+  <h2><label style="display:inline"><input id="cmp" type="checkbox" checked> 方法 B と並べる</label></h2>
+  <select id="mB"></select>
+  <div id="pB"></div>
+
+  <h2>評価</h2>
+  <label>基準の距離 <select id="ref"><option value="orig">元の空間の距離</option><option value="intr">固有の座標の距離</option></select></label>
+  <div class="param"><span>近傍の数 k (評価)</span><input id="kEval" type="number" min="3" max="50" value="10"></div>
+  <h2>表示</h2>
+  <label><input id="graph" type="checkbox"> 方法の近傍のグラフを描く</label>
+  <label><input id="align" type="checkbox" checked> 向きをそろえる (回転・鏡映)</label>
+  <label><input id="showV" type="checkbox" checked> 元のデータの図</label>
+  <div class="row" style="margin-top:6px"><button id="theme">明暗</button><button id="clear">選択を消す</button></div>
+  <div class="note" id="methodNote"></div>
+</aside>
+<main>
+  <section class="panel" id="panelV">
+    <div class="ptitle" id="tV">元のデータ</div>
+    <div class="cwrap"><canvas class="map" id="cV"></canvas><div class="legend" id="lgV"></div><div class="hint">ドラッグで回す</div></div>
+    <div class="info" id="iV"><div class="mt" id="mtV"></div></div>
+    <div class="play off"></div>
+  </section>
+  <section class="panel" id="panelA">
+    <div class="ptitle" id="tA"></div>
+    <div class="cwrap"><canvas class="map" id="cA"></canvas><div class="hint">なぞって囲む</div></div>
+    <div class="info" id="iA"><div class="mt" id="mtA"></div><canvas class="shep" id="sA"></canvas></div>
+    <div class="play off" id="plA">反復 <input type="range" id="slA" min="0" max="0" value="0"><span id="itA"></span><button id="pbA">▶</button></div>
+  </section>
+  <section class="panel" id="panelB">
+    <div class="ptitle" id="tB"></div>
+    <div class="cwrap"><canvas class="map" id="cB"></canvas><div class="hint">なぞって囲む</div></div>
+    <div class="info" id="iB"><div class="mt" id="mtB"></div><canvas class="shep" id="sB"></canvas></div>
+    <div class="play off" id="plB">反復 <input type="range" id="slB" min="0" max="0" value="0"><span id="itB"></span><button id="pbB">▶</button></div>
+  </section>
+</main>
+<div id="busy"><div>計算中…</div></div>
+
+<script src="dr-core.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const Q = new URLSearchParams(location.search);
+const EMBED = Q.has('embed');
+
+// ============================================================ 色
+const CAT = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#8c8c8c'];
+const VIR = ['#440154', '#482878', '#3e4989', '#31688e', '#26828e', '#1f9e89', '#35b779', '#6ece58', '#b5de2b', '#fde725'];
+function seqColor(t) { t = Math.max(0, Math.min(1, t)) * (VIR.length - 1); const i = Math.min(VIR.length - 2, Math.floor(t)), f = t - i;
+  const a = VIR[i], b = VIR[i + 1], h = (c, k) => parseInt(c.substr(1 + 2 * k, 2), 16);
+  return 'rgb(' + [0, 1, 2].map(k => Math.round(h(a, k) + (h(b, k) - h(a, k)) * f)).join(',') + ')'; }
+
+// ============================================================ 状態
+const S = {
+  data: 'swiss', n: 600, noise: 0, seed: 1, csv: null,
+  A: { m: 'pca', opt: {} }, B: { m: 'isomap', opt: { k: 6 } }, cmp: true,
+  ref: 'auto', kEval: 10, graph: false, align: true, showV: true,
+  d: null, ctx: null, colors: null, R: null, Rrank: null, knnOrig: null,
+  res: { A: null, B: null }, frame: { A: 0, B: 0 }, met: { A: null, B: null },
+  hover: -1, sel: null, rot: { yaw: -0.5, pitch: 0.95 }, show: null,
+};
+let playTimer = { A: 0, B: 0 };
+const cache = new Map();   // データ → { d, ctx }，方法 → 結果
+function dataKey() { return S.csv ? 'csv' : [S.data, S.n, S.noise, S.seed].join('|'); }
+function methodKey(side) { const s = S[side]; return dataKey() + '#' + s.m + JSON.stringify(s.opt); }
+function specText(spec) {
+  const M = DR.METHODS[spec.m], ps = M.params.filter(p => spec.opt[p[0]] != null && spec.opt[p[0]] !== p[2]).map(p => (p[0] === 'perp' ? 'perplexity' : p[0]) + ' = ' + spec.opt[p[0]]);
+  const all = M.params.map(p => (p[0] === 'perp' ? 'perplexity' : p[0]) + ' = ' + (spec.opt[p[0]] != null ? spec.opt[p[0]] : p[2]));
+  return { name: M.name, sub: (spec.m === 'isomap' || spec.m === 'lle' || spec.m === 'le' || spec.m === 'tsne' || spec.m === 'umap' || spec.m === 'diffmap' || spec.m === 'kpca') ? all.filter(t => !/^(iters|epochs|init|act|hidden) /.test(t) || ps.includes(t)).join('，') : ps.join('，') };
+}
+// "tsne(perp=5,init=random)" の形を読む
+function parseSpec(t) {
+  const m = /^\s*([a-z]+)\s*(?:\((.*)\))?\s*$/.exec(t || ''); if (!m || !DR.METHODS[m[1]]) return null;
+  const opt = {}; (m[2] || '').split(',').filter(Boolean).forEach(kv => { const [k, v] = kv.split('=').map(s => s.trim()); opt[k] = isFinite(+v) ? +v : v; });
+  return { m: m[1], opt };
+}
+
+// ============================================================ 方法の説明
+const NOTE = {
+  pca: '分散の最大の 2 方向へ直交射影する．再構成の 2 乗誤差の最小化と同じ．巻いた構造は重なる．',
+  kpca: '内積を Gauss のカーネル exp(−‖x−x′‖²/2σ²) に替えた PCA．σ が小さいと局所的，大きいと PCA に近づく．',
+  cmds: '距離の 2 乗を二重中心化して内積の行列にし，上位 2 つの固有ベクトルで置く．ユークリッド距離なら PCA と同じ配置．',
+  smacof: 'stress Σ(‖x_i−x_j‖ − d_ij)² を majorization (Guttman 変換) の反復で減らす．距離の値そのものを当てる．初期値は PCA．',
+  sammon: 'Σ(‖x_i−x_j‖ − d_ij)²/d_ij を減らす．近い組の誤差を重く見る．',
+  nmds: 'd_ij の大小の順序だけを保つ (Kruskal)．地図の距離を単調回帰した値に近づける反復．',
+  isomap: 'k 近傍のグラフの最短路で測地距離を近似し，古典的 MDS で置く．k が大きいと巻きの間に近道ができる．',
+  lle: '各点を k 近傍の重み付きの和で表し，同じ重みで地図の点も表せるように置く．(I−W)ᵀ(I−W) の小さい固有ベクトル．',
+  le: 'k 近傍のグラフの重み w_ij ‖x_i−x_j‖² を小さくする．グラフ Laplacian の小さい固有ベクトル．',
+  diffmap: 'グラフの上のランダムウォークの t 歩後の分布の違い (拡散距離) を保つ．推移行列の固有ベクトルを固有値の t 乗で伸縮．',
+  tsne: '元の近傍の確率 p_ij (Gauss) と地図の確率 q_ij (t 分布) の KL 情報量を減らす．近傍はよく保つが，塊の大きさと塊の間の距離は読めない．',
+  umap: '近傍のグラフの重み (ファジィ集合) を地図の曲線 1/(1+a d^{2b}) で当てる交差エントロピー．負例の標本化で斥力を近似する．',
+  ae: '符号化器 (p→h→2) と復号器 (2→h→p) の神経回路網を，再構成の 2 乗誤差で学習する．中央の 2 次元が地図．線形なら PCA と同じ部分空間．',
+};
+
+// ============================================================ 計算
+function getData() {
+  const k = dataKey();
+  if (!cache.has(k)) {
+    const d = S.csv || DR.makeData(S.data, S.n, S.noise, S.seed);
+    cache.set(k, { d, ctx: DR.context(d.X) });
+  }
+  return cache.get(k);
+}
+function compute(side) {
+  const k = methodKey(side);
+  if (!cache.has(k)) {
+    const spec = S[side], M = DR.METHODS[spec.m], opt = {};
+    M.params.forEach(p => { opt[p[0]] = spec.opt[p[0]] != null ? spec.opt[p[0]] : p[2]; });
+    opt.seed = S.seed;
+    cache.set(k, DR.run(spec.m, S.ctx, opt));
+  }
+  return cache.get(k);
+}
+function prepareData() {
+  const g = getData(); S.d = g.d; S.ctx = g.ctx;
+  const d = S.d, n = d.X.length;
+  if (d.cls) S.colors = d.cls.map(c => CAT[c % CAT.length]);
+  else { const lo = Math.min(...d.tval), hi = Math.max(...d.tval); S.colors = d.tval.map(t => seqColor((t - lo) / (hi - lo || 1))); }
+  $('#ref').querySelector('[value=intr]').disabled = !d.intr;
+  S.refEff = S.ref === 'auto' || (S.ref === 'intr' && !d.intr) ? (d.intr ? 'intr' : 'orig') : S.ref;
+  $('#ref').value = S.refEff;
+  const refKey = dataKey() + '@' + S.refEff;
+  if (!cache.has(refKey)) { const R = S.refEff === 'intr' ? DR.pairDist(d.intr) : S.ctx.D; cache.set(refKey, { R, Rrank: DR.rankMatrix(R) }); }
+  const rr = cache.get(refKey); S.R = rr.R; S.Rrank = rr.Rrank;
+  S.knnOrig = DR.knnOf(S.ctx.D, 10);
+  // 3 次元の図の座標 (4 次元以上は PCA の 3 成分)
+  const P = d.X[0].length > 3 ? S.ctx.pca.Y3 : d.X.map(x => [x[0], x[1], x[2] || 0]);
+  const mu = [0, 1, 2].map(a => P.reduce((s, p) => s + p[a], 0) / n);
+  let r = 0; P.forEach(p => { r = Math.max(r, Math.hypot(p[0] - mu[0], p[1] - mu[1], p[2] - mu[2])); });
+  S.P3 = P.map(p => p.map((v, a) => (v - mu[a]) / (r || 1)));
+  $('#tV').innerHTML = '元のデータ<span class="sub">' + (S.csv ? 'CSV' : DR.DATASETS[S.data].name) + '，' + n + ' 点' + (d.X[0].length > 3 ? '，' + d.X[0].length + ' 次元 (図は主成分 1–3)' : '') + '</span>';
+  $('#dataNote').textContent = d.note;
+  legend();
+}
+function legend() {
+  const d = S.d, el = $('#lgV');
+  if (d.cls) { const k = Math.max(...d.cls) + 1; el.innerHTML = k <= 10 ? Array.from({ length: k }, (_, c) => '<i style="background:' + CAT[c] + '"></i>' + (c + 1)).join('') : ''; }
+  else el.innerHTML = '色: ' + d.label + ' <i style="background:' + VIR[0] + '"></i>小 <i style="background:' + VIR[9] + '"></i>大';
+}
+function runAll(then) {
+  cancelAnimationFrame(playTimer.A); cancelAnimationFrame(playTimer.B);
+  $('#busy').classList.add('show');
+  setTimeout(() => {
+    try {
+      prepareData();
+      for (const side of ['A', 'B']) {
+        if (side === 'B' && !S.cmp) { S.res.B = null; continue; }
+        const r = compute(side);
+        S.res[side] = r; S.frame[side] = r.snaps.length - 1;
+        const mk = methodKey(side) + '@' + S.refEff + S.kEval;
+        if (!cache.has(mk)) cache.set(mk, DR.metrics(S.R, S.Rrank, r.Y, S.kEval));
+        S.met[side] = cache.get(mk);
+        // 向き: 固有の座標 (無ければ PCA) に合わせる回転・鏡映
+        S.res[side].rotm = S.align ? DR.procrustes(r.Y, S.d.intr || S.ctx.pca.Y) : [[1, 0], [0, 1]];
+      }
+    } catch (e) { console.error(e); alert('計算に失敗しました: ' + e.message); }
+    $('#busy').classList.remove('show');
+    layout(); syncUI(); drawAll();
+    if (then) then();
+  }, 30);
+}
+
+// ============================================================ 描画
+const cv = { V: $('#cV'), A: $('#cA'), B: $('#cB') }, sh = { A: $('#sA'), B: $('#sB') };
+const geom = {};   // 各図の点の画面座標
+function layout() {
+  $('#panelV').classList.toggle('hidden', !S.showV || (S.show && !S.show.includes('v')));
+  $('#panelB').classList.toggle('hidden', !S.cmp || (S.show && !S.show.includes('b')));
+  $('#panelA').classList.toggle('hidden', !!(S.show && !S.show.includes('a')));
+  const noInfo = S.show && !S.show.includes('m');
+  ['iV', 'iA', 'iB'].forEach(id => $('#' + id).classList.toggle('hidden', !!noInfo));
+  if (S.show && !S.show.includes('s')) ['sA', 'sB'].forEach(id => $('#' + id).style.display = 'none');
+  for (const k of ['V', 'A', 'B']) {
+    const c = cv[k], w = c.parentElement; if (!w.offsetParent) continue;
+    const s = Math.max(60, Math.min(w.clientWidth, w.clientHeight)), dpr = window.devicePixelRatio || 1;
+    c.style.width = c.style.height = s + 'px'; c.width = c.height = Math.round(s * dpr);
+  }
+  for (const k of ['A', 'B']) { const c = sh[k], dpr = window.devicePixelRatio || 1; c.width = c.height = Math.round(112 * dpr); c.style.width = c.style.height = '112px'; }
+}
+function ctx2(c) { const g = c.getContext('2d'), dpr = window.devicePixelRatio || 1; g.setTransform(dpr, 0, 0, dpr, 0, 0); return g; }
+function project3(p) {
+  const { yaw, pitch } = S.rot, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x = cy * p[0] - sy * p[2], z = sy * p[0] + cy * p[2];
+  const y = cp * p[1] - sp * z, z2 = sp * p[1] + cp * z;
+  return [x, -y, z2];
+}
+function drawPoints(g, pts, size, order) {
+  const n = pts.length, hl = highlightSet(), hasSel = S.sel && S.sel.size > 0;
+  const base = size < 260 ? 2.2 : size < 420 ? 2.8 : 3.4;
+  for (const i of order) {
+    const p = pts[i]; let a = .85, r = base;
+    if (hasSel && !S.sel.has(i)) a = .12;
+    if (hl && !hl.has(i) && i !== S.hover) a = Math.min(a, .25);
+    g.globalAlpha = a; g.fillStyle = S.colors[i];
+    g.beginPath(); g.arc(p[0], p[1], r, 0, 2 * Math.PI); g.fill();
+  }
+  g.globalAlpha = 1;
+  if (hl) {
+    g.lineWidth = 1.6; g.strokeStyle = css('--hover');
+    hl.forEach(i => { if (i === S.hover) return; const p = pts[i]; g.beginPath(); g.arc(p[0], p[1], base + 3, 0, 2 * Math.PI); g.stroke(); });
+    const p = pts[S.hover]; g.strokeStyle = css('--sel'); g.lineWidth = 2.5; g.beginPath(); g.arc(p[0], p[1], base + 5, 0, 2 * Math.PI); g.stroke();
+  }
+}
+function highlightSet() { if (S.hover < 0) return null; return new Set(S.knnOrig[S.hover]); }
+function drawGraph(g, pts, nb) {
+  if (!nb) return; g.strokeStyle = css('--muted'); g.globalAlpha = .28; g.lineWidth = .7; g.beginPath();
+  nb.forEach((js, i) => js.forEach(j => { if (j < i && nb[j].includes(i)) return; g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[j][0], pts[j][1]); }));
+  g.stroke(); g.globalAlpha = 1;
+}
+function drawV() {
+  const c = cv.V; if (!c.offsetParent) return;
+  const g = ctx2(c), s = parseFloat(c.style.width); g.clearRect(0, 0, s, s);
+  const pr = S.P3.map(project3), sc = s * .44, pts = pr.map(p => [s / 2 + p[0] * sc, s / 2 + p[1] * sc + 6]);
+  geom.V = pts;
+  // 軸
+  g.strokeStyle = css('--line'); g.lineWidth = 1; const o = project3([0, 0, 0]);
+  [[.35, 0, 0], [0, .35, 0], [0, 0, .35]].forEach(a => { const q = project3(a); g.beginPath(); g.moveTo(s / 2 + o[0] * sc, s / 2 + o[1] * sc + 6); g.lineTo(s / 2 + q[0] * sc, s / 2 + q[1] * sc + 6); g.stroke(); });
+  if (S.graph && S.res.A && S.res.A.info.graph) drawGraph(g, pts, S.res.A.info.graph);
+  const order = [...pr.keys()].sort((a, b) => pr[a][2] - pr[b][2]);
+  drawPoints(g, pts, s, order);
+  // 選んだ点の情報
+  const d = S.d, n = d.X.length;
+  let t = '点 ' + n + '，次元 ' + d.X[0].length + '．<span class="k">PCA の上位 2 成分の寄与率</span> <b>' + (S.ctx.pca.info.explained * 100).toFixed(1) + '%</b>';
+  if (S.hover >= 0) t += '<br><span class="k">点 ' + S.hover + ' と元の空間での 10 近傍を強調</span>';
+  if (S.sel && S.sel.size) t += '<br><span class="k">囲んだ点</span> ' + S.sel.size;
+  $('#mtV').innerHTML = t + '<br><span class="k">基準の距離:</span> ' + (S.refEff === 'intr' ? '固有の座標' : '元の空間');
+}
+function frameY(side) {
+  const r = S.res[side], N = r.snaps.length - 1, f = S.frame[side];
+  const Y = r.snaps[isFinite(f) ? Math.max(0, Math.min(N, f)) : N], M = r.rotm;
+  const Yc = DR.center2(Y);
+  return Yc.map(y => [M[0][0] * y[0] + M[1][0] * y[1], M[0][1] * y[0] + M[1][1] * y[1]]);
+}
+function drawMap(side) {
+  const c = cv[side]; if (!c.offsetParent || !S.res[side]) return;
+  const g = ctx2(c), s = parseFloat(c.style.width); g.clearRect(0, 0, s, s);
+  const Y = frameY(side);
+  let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  Y.forEach(y => { for (let a = 0; a < 2; a++) { if (isFinite(y[a])) { lo[a] = Math.min(lo[a], y[a]); hi[a] = Math.max(hi[a], y[a]); } } });
+  const span = Math.max(hi[0] - lo[0], hi[1] - lo[1]) || 1, m = 12, k = (s - 2 * m) / span;
+  const cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2;
+  const pts = Y.map(y => [s / 2 + (y[0] - cx) * k, s / 2 - (y[1] - cy) * k]);
+  geom[side] = pts;
+  g.strokeStyle = css('--grid'); g.lineWidth = 1; g.strokeRect(.5, .5, s - 1, s - 1);
+  if (S.graph && S.res[side].info.graph) drawGraph(g, pts, S.res[side].info.graph);
+  drawPoints(g, pts, s, [...pts.keys()]);
+  if (lasso && lasso.side === side && lasso.pts.length > 1) {
+    g.strokeStyle = css('--sel'); g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath();
+    lasso.pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.stroke(); g.setLineDash([]);
+  }
+}
+function drawShepard(side) {
+  const c = sh[side]; if (!S.res[side] || c.style.display === 'none') return;
+  const g = ctx2(c), s = 112; g.clearRect(0, 0, s, s);
+  const Y = S.res[side].Y, R = S.R, n = R.length, r = DR.mulberry32(7), sc = S.met[side].scale;
+  let mx = 0; const xs = [], ys = [];
+  for (let m = 0; m < 1500; m++) { const i = Math.floor(r() * n), j = Math.floor(r() * n); if (i === j) continue; const x = R[i][j], y = Math.hypot(Y[i][0] - Y[j][0], Y[i][1] - Y[j][1]) * sc; xs.push(x); ys.push(y); mx = Math.max(mx, x, y); }
+  const m = 14, k = (s - m - 4) / (mx || 1);
+  g.strokeStyle = css('--line'); g.strokeRect(m + .5, 3.5, s - m - 4, s - m - 4);
+  g.beginPath(); g.moveTo(m, s - m); g.lineTo(s - 4, 4); g.stroke();
+  g.fillStyle = css('--accent'); g.globalAlpha = .35;
+  xs.forEach((x, i) => { g.fillRect(m + x * k - .8, s - m - ys[i] * k - .8, 1.6, 1.6); });
+  g.globalAlpha = 1; g.fillStyle = css('--muted'); g.font = '10px sans-serif';
+  g.fillText('基準の距離 →', m + 2, s - 2);
+  g.save(); g.translate(10, s - m - 2); g.rotate(-Math.PI / 2); g.fillText('地図の距離 →', 0, 0); g.restore();
+}
+function metText(side) {
+  const r = S.res[side], mt = S.met[side], k = S.kEval;
+  const f = (v, d = 3) => isFinite(v) ? v.toFixed(d) : '—';
+  let t = '<span class="k">' + k + ' 近傍の一致</span> <b>' + f(mt.knn) + '</b><br>' +
+    '<span class="k">trustworthiness</span> <b>' + f(mt.trust) + '</b><br>' +
+    '<span class="k">continuity</span> <b>' + f(mt.cont) + '</b><br>' +
+    '<span class="k">順位相関</span> <b>' + f(mt.rho) + '</b>　<span class="k">stress</span> <b>' + f(mt.stress) + '</b>';
+  const inf = r.info, ex = [];
+  if (inf.explained != null && inf.explained <= 1) ex.push('上位 2 成分の割合 ' + (inf.explained * 100).toFixed(1) + '%');
+  if (inf.kl != null) ex.push('KL ' + f(inf.kl));
+  if (inf.loss != null) ex.push('再構成誤差 ' + f(inf.loss, 4));
+  if (inf.broken) ex.push('<span class="warn">グラフが切れている (' + inf.broken + ' 組)</span>');
+  if (inf.disconnected) ex.push('<span class="warn">グラフが切れている</span>');
+  if (ex.length) t += '<br>' + ex.join('，');
+  return t;
+}
+function drawAll() {
+  drawV(); for (const s of ['A', 'B']) { if (S.res[s]) { drawMap(s); drawShepard(s); $('#mt' + s).innerHTML = metText(s); } }
+}
+function syncUI() {
+  for (const side of ['A', 'B']) {
+    const r = S.res[side]; if (!r) continue;
+    const st = specText(S[side]);
+    $('#t' + side).innerHTML = (side === 'A' ? 'A　' : 'B　') + st.name + (st.sub ? '<span class="sub">' + st.sub + '</span>' : '');
+    const pl = $('#pl' + side), sl = $('#sl' + side);
+    pl.classList.toggle('off', r.snaps.length <= 1);
+    sl.max = r.snaps.length - 1; sl.value = S.frame[side]; $('#it' + side).textContent = S.frame[side] + '/' + (r.snaps.length - 1);
+  }
+  $('#methodNote').innerHTML = '<b>A</b>: ' + NOTE[S.A.m] + (S.cmp ? '<br><b>B</b>: ' + NOTE[S.B.m] : '');
+}
+
+// ============================================================ 操作
+function fillSelect(sel, value) {
+  sel.innerHTML = ''; let grp = null, og = null;
+  Object.entries(DR.METHODS).forEach(([k, M]) => { if (M.group !== grp) { og = document.createElement('optgroup'); og.label = M.group; sel.append(og); grp = M.group; } const o = document.createElement('option'); o.value = k; o.textContent = M.name; og.append(o); });
+  sel.value = value;
+}
+function paramUI(side) {
+  const box = $('#p' + side), spec = S[side], M = DR.METHODS[spec.m]; box.innerHTML = '';
+  M.params.forEach(([key, label, def, a, b, step]) => {
+    const v = spec.opt[key] != null ? spec.opt[key] : def, row = document.createElement('div'); row.className = 'param';
+    if (Array.isArray(a)) {
+      row.innerHTML = '<span>' + label + '</span><select>' + a.map(o => '<option' + (o === v ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
+      row.querySelector('select').onchange = e => { spec.opt[key] = e.target.value; runAll(autoplay); };
+    } else {
+      row.innerHTML = '<span>' + label + '</span><span class="val">' + v + '</span><input type="range" min="' + a + '" max="' + b + '" step="' + step + '" value="' + v + '" style="grid-column:1/3">';
+      const inp = row.querySelector('input'), val = row.querySelector('.val');
+      inp.oninput = () => { val.textContent = inp.value; };
+      inp.onchange = () => { spec.opt[key] = +inp.value; runAll(autoplay); };
+    }
+    box.append(row);
+  });
+}
+function play(side, dur) {
+  const r = S.res[side]; if (!r || r.snaps.length <= 1) return;
+  cancelAnimationFrame(playTimer[side]); const t0 = performance.now(), N = r.snaps.length - 1, D = dur || 2400;
+  const tick = now => { if (S.res[side] !== r) return; const f = Math.min(1, (now - t0) / D); S.frame[side] = Math.round(f * N); $('#sl' + side).value = S.frame[side]; $('#it' + side).textContent = S.frame[side] + '/' + N; drawMap(side); if (f < 1) playTimer[side] = requestAnimationFrame(tick); };
+  S.frame[side] = 0; playTimer[side] = requestAnimationFrame(tick);
+}
+function autoplay() { ['A', 'B'].forEach(s => { if (S.res[s] && S.res[s].snaps.length > 1) play(s); }); }
+['A', 'B'].forEach(side => {
+  $('#sl' + side).oninput = e => { cancelAnimationFrame(playTimer[side]); S.frame[side] = +e.target.value; $('#it' + side).textContent = S.frame[side] + '/' + (S.res[side].snaps.length - 1); drawMap(side); };
+  $('#pb' + side).onclick = () => play(side);
+  $('#m' + side).onchange = e => { S[side] = { m: e.target.value, opt: {} }; paramUI(side); runAll(autoplay); };
+});
+$('#data').onchange = e => { S.data = e.target.value; S.csv = null; S.ref = 'auto'; S.sel = null; S.hover = -1; runAll(autoplay); };
+$('#n').onchange = e => { S.n = Math.max(100, Math.min(900, +e.target.value || 600)); S.sel = null; runAll(autoplay); };
+$('#noise').onchange = e => { S.noise = Math.max(0, Math.min(.5, +e.target.value || 0)); S.sel = null; runAll(autoplay); };
+$('#reseed').onclick = () => { S.seed++; S.sel = null; runAll(autoplay); };
+$('#csvbtn').onclick = () => $('#csv').click();
+$('#csv').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { S.csv = DR.parseCSV(t); if (S.csv.X.length > 1200) S.csv.X.length = 1200; for (const k of [...cache.keys()]) if (k.startsWith('csv')) cache.delete(k); S.sel = null; runAll(autoplay); } catch (er) { alert('CSV を読めません: ' + er.message); } }); };
+$('#cmp').onchange = e => { S.cmp = e.target.checked; runAll(); };
+$('#ref').onchange = e => { S.ref = e.target.value; runAll(); };
+$('#kEval').onchange = e => { S.kEval = Math.max(3, Math.min(50, +e.target.value || 10)); runAll(); };
+$('#graph').onchange = e => { S.graph = e.target.checked; drawAll(); };
+$('#align').onchange = e => { S.align = e.target.checked; runAll(); };
+$('#showV').onchange = e => { S.showV = e.target.checked; layout(); drawAll(); };
+$('#theme').onclick = () => { document.documentElement.classList.toggle('dark'); drawAll(); };
+$('#clear').onclick = () => { S.sel = null; drawAll(); };
+window.addEventListener('resize', () => { layout(); drawAll(); });
+
+// 3 次元の図: ドラッグで回す
+(function () {
+  const c = cv.V; let drag = null;
+  c.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, S.rot.yaw, S.rot.pitch]; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', e => {
+    if (drag) { S.rot.yaw = drag[2] + (e.clientX - drag[0]) * .01; S.rot.pitch = Math.max(-1.5, Math.min(1.5, drag[3] + (e.clientY - drag[1]) * .01)); drawV(); return; }
+    hoverAt('V', e);
+  });
+  c.addEventListener('pointerup', () => { drag = null; });
+  c.addEventListener('pointerleave', () => { if (!drag && S.hover >= 0) { S.hover = -1; drawAll(); } });
+})();
+function hoverAt(side, e) {
+  const pts = geom[side]; if (!pts) return; const b = cv[side].getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+  let best = -1, bd = 64; pts.forEach((p, i) => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; best = i; } });
+  if (best !== S.hover) { S.hover = best; drawAll(); }
+}
+// 地図: なぞって囲む
+let lasso = null;
+['A', 'B'].forEach(side => {
+  const c = cv[side];
+  c.addEventListener('pointerdown', e => { const b = c.getBoundingClientRect(); lasso = { side, pts: [[e.clientX - b.left, e.clientY - b.top]] }; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', e => { if (lasso && lasso.side === side) { const b = c.getBoundingClientRect(); lasso.pts.push([e.clientX - b.left, e.clientY - b.top]); drawMap(side); } else hoverAt(side, e); });
+  c.addEventListener('pointerup', () => {
+    if (!lasso) return; const poly = lasso.pts; lasso = null;
+    if (poly.length < 4) { S.sel = null; drawAll(); return; }
+    const pts = geom[side], sel = new Set();
+    pts.forEach((p, i) => { let ins = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xa, ya] = poly[a], [xb, yb] = poly[b]; if ((ya > p[1]) !== (yb > p[1]) && p[0] < (xb - xa) * (p[1] - ya) / (yb - ya) + xa) ins = !ins; } if (ins) sel.add(i); });
+    S.sel = sel.size ? sel : null; drawAll();
+  });
+  c.addEventListener('pointerleave', () => { if (!lasso && S.hover >= 0) { S.hover = -1; drawAll(); } });
+});
+
+// ============================================================ 段 (スライドの頁送り)
+// ?steps=名前 で段の並びを選ぶ．各段はデータと方法 A・B を決める．window.demoSteps で頁送りに結ぶ (embed-steps.js)
+const STEPS = {
+  intro: [
+    { data: 'swiss', A: 'pca', B: 'isomap(k=6)', cap: 'スイスロール (600 点): PCA は巻きを重ね，Isomap は開く' },
+    { data: 'swiss', A: 'tsne', B: 'umap', cap: '同じデータを t-SNE と UMAP で: 近傍は保つが，全体の形は保たない' },
+  ],
+  linear: [
+    { data: 'mix3', A: 'pca', B: 'cmds', cap: 'ユークリッド距離なら PCA と古典的 MDS は同じ配置' },
+    { data: 'swiss', A: 'pca', B: 'kpca(sigma=0.3)', cap: 'カーネル PCA: 幅を小さくすると局所の構造に寄る' },
+    { data: 'noisymix', A: 'pca', cap: '分散の大きい雑音の軸があると，PCA はそれを主成分に選ぶ' },
+  ],
+  mds: [
+    { data: 'mix3', A: 'cmds', B: 'smacof', cap: '古典的 MDS と計量 MDS (SMACOF)' },
+    { data: 'mix3', A: 'sammon', B: 'nmds', cap: 'Sammon 写像 (近い組を重視) と非計量 MDS (順序だけ)' },
+    { data: 'sphere', A: 'smacof', B: 'nmds', cap: '球面: 距離を保ったまま平面に置くことはできない' },
+  ],
+  graph: [
+    { data: 'swiss', A: 'isomap(k=6)', B: 'isomap(k=12)', graph: true, cap: 'Isomap: k を大きくすると巻きの間に近道ができる' },
+    { data: 'swiss', A: 'lle(k=12)', B: 'le(k=10)', cap: 'LLE と Laplacian 固有写像' },
+    { data: 'swiss', A: 'diffmap(k=10,t=1)', B: 'isomap(k=6)', cap: '細長い面では拡散写像の 2 番目の座標が 1 番目の高調波になる (Isomap は長さを保つ)' },
+  ],
+  prob: [
+    { data: 'mix3', A: 'tsne(perp=5)', B: 'tsne(perp=50)', cap: 't-SNE: perplexity (実効的な近傍の数) で図が変わる' },
+    { data: 'mix3', A: 'tsne', B: 'umap', cap: 't-SNE と UMAP' },
+    { data: 'swiss', A: 'umap(k=5)', B: 'umap(k=50)', cap: 'UMAP: 近傍の数 k が小さいと局所，大きいと大域の構造' },
+  ],
+  ae: [
+    { data: 'scurve', A: 'pca', B: 'ae(act=linear)', cap: '線形の自己符号化器は PCA と同じ部分空間 (向きと尺度は任意)' },
+    { data: 'scurve', A: 'ae', B: 'isomap(k=8)', cap: '非線形の自己符号化器: 再構成はできても，座標が曲面を開くとは限らない' },
+  ],
+  pitfall: [
+    { data: 'sizes', A: 'pca', B: 'tsne', cap: '塊の大きさと間隔: PCA は保ち，t-SNE は大きさをそろえ間隔を縮める' },
+    { data: 'gnoise', A: 'tsne(perp=5)', B: 'umap(k=5)', cap: '構造の無い雑音でも，近傍を小さく取ると塊が見える' },
+    { data: 'mix3', A: 'tsne(init=random)', B: 'tsne', cap: 't-SNE の初期値: 乱数 (A) と PCA (B)' },
+    { data: 'rings', A: 'tsne', B: 'umap', cap: '絡んだ輪: 2 次元では必ず重なるか切れる' },
+  ],
+  example: [
+    { data: 'swiss', A: 'isomap(k=6)', B: 'umap', cap: 'スイスロール: Isomap と UMAP' },
+    { data: 'mix3', A: 'pca', B: 'umap', cap: '混合正規 (3 次元，10 個): PCA と UMAP' },
+    { data: 'noisymix', A: 'pca', B: 'umap', cap: '混合正規 + 雑音の軸: PCA は雑音を拾い，UMAP は塊を分ける' },
+  ],
+};
+let stepList = null, stepK = 0;
+function applyStep(k, play) {
+  stepK = k; const st = stepList[k];
+  S.data = st.data || S.data; S.csv = null; S.sel = null; S.hover = -1; S.ref = st.ref || 'auto';
+  if (st.n) S.n = st.n;
+  S.A = parseSpec(st.A) || S.A;
+  S.cmp = !!st.B; if (st.B) S.B = parseSpec(st.B);
+  S.graph = !!st.graph;
+  $('#data').value = S.data; $('#mA').value = S.A.m; $('#mB').value = S.B.m; $('#cmp').checked = S.cmp; $('#graph').checked = S.graph;
+  paramUI('A'); paramUI('B');
+  if (window.embedCaption) window.embedCaption((k + 1) + '/' + stepList.length + '　' + st.cap);
+  runAll(() => { if (play !== false) autoplay(); prefetch(k + 1); });
+}
+function prefetch(k) {
+  if (!stepList || k >= stepList.length) return;
+  setTimeout(() => {
+    const st = stepList[k], saved = { data: S.data, n: S.n, A: S.A, B: S.B, cmp: S.cmp, d: S.d, ctx: S.ctx };
+    try {
+      S.data = st.data || S.data; const g = getData(); S.ctx = g.ctx;
+      S.A = parseSpec(st.A); compute('A'); if (st.B) { S.B = parseSpec(st.B); compute('B'); }
+    } catch (e) { console.error(e); }
+    Object.assign(S, saved);
+  }, 2800);
+}
+if (Q.has('steps') && STEPS[Q.get('steps')]) {
+  stepList = STEPS[Q.get('steps')];
+  window.demoSteps = {
+    next: () => { if (stepK < stepList.length - 1) { applyStep(stepK + 1); return true; } return false; },
+    prev: () => { if (stepK > 0) { applyStep(stepK - 1); return true; } return false; },
+    start: () => applyStep(0), end: () => applyStep(stepList.length - 1),
+  };
+}
+
+// ============================================================ 始め
+window.addEventListener('load', function init() {
+  const ds = $('#data'); Object.entries(DR.DATASETS).forEach(([k, d]) => { const o = document.createElement('option'); o.value = k; o.textContent = d.name; ds.append(o); });
+  if (Q.get('data') && DR.DATASETS[Q.get('data')]) S.data = Q.get('data');
+  if (Q.get('n')) S.n = Math.max(100, Math.min(900, +Q.get('n') || 600));
+  if (Q.get('noise')) S.noise = +Q.get('noise') || 0;
+  if (Q.get('seed')) S.seed = +Q.get('seed') || 1;
+  if (Q.get('a')) S.A = parseSpec(Q.get('a')) || S.A;
+  if (Q.get('b')) { const b = parseSpec(Q.get('b')); if (b) S.B = b; }
+  if (Q.get('b') === 'none') S.cmp = false;
+  if (Q.get('ref') === 'intr') S.ref = 'intr';
+  if (Q.has('graph')) S.graph = true;
+  if (Q.get('show')) S.show = Q.get('show').split(',');
+  if (Q.get('view') === 'top') S.rot = { yaw: 0, pitch: 1.5 };
+  ds.value = S.data; fillSelect($('#mA'), S.A.m); fillSelect($('#mB'), S.B.m);
+  $('#n').value = S.n; $('#noise').value = S.noise; $('#cmp').checked = S.cmp; $('#graph').checked = S.graph;
+  paramUI('A'); paramUI('B');
+  const still = Q.has('still');
+  if (stepList) { const k = Math.max(0, Math.min(stepList.length - 1, (+Q.get('step') || 1) - 1)); applyStep(k, !still); }
+  else runAll(still ? null : autoplay);
+});
+</script>
+<script src="embed-steps.js"></script>
+</body>
+</html>

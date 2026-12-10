@@ -1,0 +1,34 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: 次元縮約とデータの視覚化
+subtitle: 距離・近傍・確率から見た埋め込みの方法
+kind: intro
+listed: false
+lang: ja
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: '高次元のデータを低次元に埋め込んで視覚化する方法を， 何を保存するか (分散・距離・近傍・確率・再構成) の立場から整理し， PCA と多次元尺度構成法から t-SNE・UMAP・自己符号化器までを比べる． デモはブラウザで動き，方法と評価の指標を切り替えて比べられる．
+
+  '
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: talk/dimension-reduction.html
+  label: スライド
+- kind: handout
+  path: talk/dimension-reduction-handout.pdf
+  label: 配布用 PDF
+- kind: report
+  path: report/dimension-reduction-companion.html
+  label: 解説
+- kind: report-pdf
+  path: report/dimension-reduction-companion.pdf
+  label: 解説 (PDF)
+- kind: demo
+  path: demo/lab.html
+  label: デモ (次元縮約の比較)
+id: dimension-reduction
+updated: 2026-12-10
