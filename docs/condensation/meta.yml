@@ -1,0 +1,52 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: CONDENSATION アルゴリズム
+subtitle: 条件付き密度の伝播による変形体の追跡と粒子フィルタ
+kind: intro
+listed: false
+lang: ja
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: 'Isard と Blake の CONDENSATION アルゴリズム (条件付き密度の伝播) を，状態空間モデルの Bayes フィルタと データ集合による確率分布の表現から解説し，1 次元の位置から変形体の輪郭までの追跡と，培養細胞のタイムラプス画像の追跡への応用を示す．
+
+  '
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: talk/condensation.html
+  label: スライド
+- kind: handout
+  path: talk/condensation-handout.pdf
+  label: 配布用 PDF
+- kind: report
+  path: report/condensation-companion.html
+  label: 解説
+- kind: report-pdf
+  path: report/condensation-companion.pdf
+  label: 解説 (PDF)
+- kind: demo
+  path: demo/story1d.html
+  label: 'デモ: 1 次元の位置'
+- kind: demo
+  path: demo/story2d.html
+  label: 'デモ: 2 次元の位置'
+- kind: demo
+  path: demo/story4d.html
+  label: 'デモ: 位置と速度'
+- kind: demo
+  path: demo/storypoly.html
+  label: 'デモ: 変形体を囲む折れ線'
+- kind: demo
+  path: demo/cell.html
+  label: 'デモ: 変形体の追跡'
+- kind: demo
+  path: demo/seg.html
+  label: 'デモ: 培養細胞の追跡'
+- kind: demo
+  path: demo/pf1d.html
+  label: 'デモ: Kalman フィルタとの比較'
+id: condensation
+updated: 2026-12-10

@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CONDENSATION で動く変形体を追う (輪郭の粒子)</title>
+<style>
+  :root { --fg:#1f2a2a; --mute:#6b7777; --line:#d5dddd; --bg:#fbfcfc; --pf:#0f8a6c; --hl:#e9f4f0; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif; font-size:14px; }
+  body { display:flex; flex-direction:column; }
+  header { padding:8px 14px 4px; display:flex; align-items:baseline; gap:12px; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .sub { color:var(--mute); font-size:13px; }
+  html.embed header { display:none; }
+  .bar { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:4px 14px 6px; border-bottom:1px solid var(--line); }
+  .bar label { display:flex; align-items:center; gap:5px; color:var(--mute); }
+  .bar input[type=range] { width:96px; }
+  .bar output { min-width:2.4em; color:var(--fg); font-variant-numeric:tabular-nums; }
+  button, select { font:inherit; padding:3px 9px; border:1px solid var(--line); background:#fff; border-radius:4px; cursor:pointer; }
+  button:hover { background:var(--hl); }
+  .stages { display:flex; gap:4px; margin-left:auto; }
+  .stages span { padding:2px 8px; border-radius:10px; color:var(--mute); border:1px solid var(--line); font-size:13px; }
+  .stages span.on { background:var(--pf); color:#fff; border-color:var(--pf); }
+  main { flex:1; display:grid; grid-template-columns: 1fr 250px; min-height:0; }
+  .view { position:relative; min-height:0; }
+  canvas#cv { width:100%; height:100%; display:block; }
+  aside { border-left:1px solid var(--line); padding:8px 12px; display:flex; flex-direction:column; gap:8px; overflow:auto; font-size:13px; }
+  aside h2 { font-size:13px; margin:4px 0 0; color:var(--mute); font-weight:600; }
+  aside .num { font-size:20px; font-variant-numeric:tabular-nums; }
+  aside canvas { width:100%; height:110px; display:block; background:#fff; border:1px solid var(--line); }
+  aside .note { color:var(--mute); line-height:1.5; }
+  aside label { display:flex; gap:6px; align-items:center; color:var(--mute); }
+  html.embed main { grid-template-columns: 1fr 210px; }
+  .tlab { min-width:5.2em; font-weight:600; font-variant-numeric:tabular-nums; }
+  .legend { position:absolute; left:8px; top:8px; padding:4px 9px; background:rgba(255,255,255,0.9); border-radius:4px;
+    font-size:13px; line-height:1.55; color:#1f2a2a; pointer-events:none; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin:0 4px 0 2px; vertical-align:-1px; }
+  .legend b { display:inline-block; width:16px; height:0; border-top:2px solid; margin:0 4px 0 2px; vertical-align:3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>動く変形体を輪郭の粒子で追う</h1>
+  <span class="sub">粒子 = 輪郭の上の K 点．遷移 (動き＋変形) → 法線上のエッジで尤度 → リサンプリング</span>
+</header>
+<div class="bar">
+  <label>場面 <select id="iScene"><option value="free">ふつう</option><option value="cross">隣の物体と重なる</option><option value="divide">分裂する</option></select></label>
+  <button id="bPrev" title="一段戻る (←)">◀</button>
+  <button id="bNext" title="一段進む (→)">▶</button>
+  <span class="tlab" id="tLab">時刻 0</span>
+  <button id="bPlay">再生</button>
+  <button id="bReset">最初から</button>
+  <button id="bSeed">別の乱数</button>
+  <label>粒子数 <input id="iN" type="range" min="10" max="1000" step="10" value="500"><output id="oN"></output></label>
+  <label>遷移の大きさ <input id="iS" type="range" min="0.2" max="3" step="0.1" value="1"><output id="oS"></output></label>
+  <label>形の自由度 <select id="iM">
+    <option value="0">剛体 (位置・回転・大きさ)</option>
+    <option value="2">＋変形 2 成分</option>
+    <option value="6" selected>＋変形 6 成分</option>
+    <option value="12">＋変形 12 成分</option>
+    <option value="-1">点ごとに自由 (K 成分)</option>
+  </select></label>
+  <label>尤度の幅 σ <input id="iG" type="range" min="2" max="12" step="0.5" value="8"><output id="oG"></output></label>
+  <label>リサンプリング <select id="iR">
+    <option value="multi">毎回・復元抽出 (原論文)</option>
+    <option value="sys">毎回・系統</option>
+    <option value="ess">有効標本数が半分を下回るときだけ・系統</option>
+  </select></label>
+  <label>隣の物体 <input id="iC" type="range" min="0" max="3" step="1" value="1"><output id="oC"></output></label>
+  <label>雑音 <input id="iE" type="range" min="0" max="0.4" step="0.02" value="0.12"><output id="oE"></output></label>
+  <div class="stages" id="stages"><span>遷移</span><span>測定</span><span>リサンプリング</span></div>
+</div>
+<main>
+  <div class="view"><canvas id="cv"></canvas><div class="legend" id="lg"></div></div>
+  <aside>
+    <div><h2>時刻</h2><div class="num" id="vT">0</div></div>
+    <div><h2>有効標本数 / 粒子数</h2><div class="num" id="vE">–</div></div>
+    <div><h2>重み (大きい順)</h2><canvas id="cw"></canvas></div>
+    <div><h2>リサンプリング後に残った異なる輪郭</h2><div class="num" id="vU">–</div></div>
+    <div><h2>仮説 (粒子の中心の 2 つの塊)</h2><div class="num" id="vH">–</div></div>
+    <label><input type="checkbox" id="kZoom"> 物体のまわりを拡大</label>
+    <label><input type="checkbox" id="kNorm" checked> 法線 (青) と検出したエッジ (赤)</label>
+    <label><input type="checkbox" id="kTruth"> 真の輪郭 (追う物体)</label>
+    <label><input type="checkbox" id="kEdge"> エッジの強さを見る</label>
+    <div class="note" id="vMsg"></div>
+  </aside>
+</main>
+<script>
+(function(){
+'use strict';
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+var rnd, seed=11;
+function randnOf(r){ var u=0; while(u===0)u=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r()); }
+function randn(){ return randnOf(rnd); }
+
+// ---- 作り物の顕微鏡画像 ----
+var W=480, H=360, T=240, K=24, R0=36;
+var P={N:500, sc:1, M:6, nc:1, noise:0.12, scene:'free', sig:8, rs:'multi'};
+var TS={free:240, cross:210, divide:220};
+function wrap(a){ while(a>Math.PI)a-=2*Math.PI; while(a<-Math.PI)a+=2*Math.PI; return a; }
+// 追う細胞 (0) と隣の細胞 (1..3) の形: 中心と，角度ごとの半径
+// 仮足: 向きがゆっくり回り，伸びて縮む細い突起 (半径に足す割合)
+function pseudo(th,t,ph){
+  var s=0;
+  for (var i=0;i<2;i++){
+    var dir=ph+i*2.6+0.9*Math.sin(t/31+i), amp=0.75*Math.pow(Math.max(0,Math.sin(t/16+1.7*i+ph)),1.5);
+    var d=wrap(th-dir); s+=amp*Math.exp(-d*d/0.035);
+  }
+  return s;
+}
+function blob(cx,cy,R,rf){ return {cx:cx,cy:cy,r:rf||function(){ return R; }}; }
+function lerp(a,b,u){ u=Math.max(0,Math.min(1,u)); u=u*u*(3-2*u); return a+(b-a)*u; }
+// 場面ごとの細胞: 返すのは塊 (中心と角度ごとの半径) の並び．分裂の途中は 2 つの塊の和
+function cellsAt(k,t){
+  var sc=P.scene;
+  if (sc==='cross' && k<=1){
+    var wob=function(ph){ return function(th){ return 34*(1+0.1*Math.cos(2*th+0.05*t+ph)+0.05*Math.cos(3*th+ph)); }; };
+    if (k===0){ // 左から来て止まり，接したあと下へ去る
+      var x = t<60 ? lerp(90,262,t/60) : t<90 ? 262 : lerp(262,210,(t-90)/110), y = t<90 ? 182 : lerp(182,320,(t-90)/110);
+      return [blob(x,y,0,wob(0))];   // 2 つは同じ形 (見分けが付かない)
+    } else {    // 右から来て止まり，接したあと上へ去る
+      var x2 = t<60 ? lerp(410,278,t/60) : t<90 ? 278 : lerp(278,330,(t-90)/110), y2 = t<90 ? 178 : lerp(178,40,(t-90)/110);
+      return [blob(x2,y2,0,wob(0))];
+    }
+  }
+  if (sc==='divide' && k===0){
+    var ax=0.5, cx=240+20*Math.sin(t/40), cy=185+10*Math.sin(t/30);
+    var d = t<60 ? 0 : t<120 ? lerp(0,34,(t-60)/60) : lerp(34,95,(t-120)/100);
+    var R = t<60 ? lerp(R0,R0*1.08,t/60) : lerp(R0*1.08,R0*0.80,(t-60)/60);
+    if (d<0.5) return [blob(cx,cy,0,function(th){ return R*(1+0.10*Math.cos(2*(th-ax))*Math.min(1,t/40)+(1-t/60)*pseudo(th,t,1.0)); })];
+    return [blob(cx+d*Math.cos(ax),cy+d*Math.sin(ax),R), blob(cx-d*Math.cos(ax),cy-d*Math.sin(ax),R)];
+  }
+  if (sc!=='free' && k===1 && sc==='divide') return [];
+  return [cellAt(k,t)];
+}
+function cellAt(k,t){
+  if (k===0){
+    var cx=240+125*Math.sin(t/38)+20*Math.sin(t/11), cy=180+80*Math.sin(t/29+1.0);
+    var rot=0.4*Math.sin(t/50);
+    return {cx:cx, cy:cy, r:function(th){ var u=th-rot;
+      return R0*(1+0.14*Math.cos(2*u+0.05*t)+0.08*Math.cos(3*u-0.07*t+1)+pseudo(th,t,0.3)); }};
+  }
+  var ph=[0,0.3,2.4,4.1][k], cx, cy;
+  if (k===1){ cx=240+125*Math.sin((t+55)/38+ph); cy=180-70*Math.cos(t/33); }      // 何度か近くを通る
+  else if (k===2){ cx=60+((t*1.1)%600)-60; cy=60+40*Math.sin(t/20); }
+  else { cx=420-60*Math.sin(t/25); cy=300-((t*0.8)%420)+60; }
+  var rr=[0,30,26,32][k];
+  return {cx:cx, cy:cy, r:function(th){ return rr*(1+0.12*Math.cos(2*th+0.04*t+ph)+0.06*Math.cos(3*th+ph)); }};
+}
+var img=null, gx=null, gy=null, imgT=-1;
+function render(t){
+  if (imgT===t) return; imgT=t;
+  var I=new Float32Array(W*H), rr=mulberry32(seed*1000+t+1);
+  for (var i=0;i<W*H;i++) I[i]=0.18;
+  var shapes=[]; for (var k=0;k<=Math.max(P.nc,P.scene==='cross'?1:0);k++) shapes=shapes.concat(cellsAt(k,t));
+  for (var q=0;q<shapes.length;q++){
+    var c=shapes[q], bx0=Math.max(0,Math.floor(c.cx-95)), bx1=Math.min(W-1,Math.ceil(c.cx+95)), by0=Math.max(0,Math.floor(c.cy-95)), by1=Math.min(H-1,Math.ceil(c.cy+95));
+    for (var y=by0;y<=by1;y++) for (var x=bx0;x<=bx1;x++){
+      var dx=x-c.cx, dy=y-c.cy, rho=Math.sqrt(dx*dx+dy*dy), th=Math.atan2(dy,dx), R=c.r(th);
+      var a=1/(1+Math.exp((rho-R)/1.6));                                // 縁はなめらか
+      var nuc=0.18/(1+Math.exp((rho-0.38*Math.min(R,R0*1.1))/2));                         // 核 (少し暗い) は内側のエッジになる
+      var v=0.18+a*(0.55-nuc);
+      if (v>I[y*W+x]) I[y*W+x]=v;
+    }
+  }
+  // ごみ (小さな明るい点)
+  for (var d=0; d<12; d++){ var px=Math.floor(mulberry32(seed+d*97)()*W+t*(d%3-1)*0.7+W)%W, py=Math.floor(mulberry32(seed+d*131)()*H);
+    for (var y=py-2;y<=py+2;y++) for (var x=px-2;x<=px+2;x++) if (x>=0&&x<W&&y>=0&&y<H) I[y*W+x]=Math.max(I[y*W+x],0.5); }
+  for (var i=0;i<W*H;i++) I[i]+=P.noise*randnOf(rr);
+  // 少しぼかしてから勾配 (Sobel)
+  var B=new Float32Array(W*H);
+  for (var y=1;y<H-1;y++) for (var x=1;x<W-1;x++){ var s=0; for (var j=-1;j<=1;j++) for (var i2=-1;i2<=1;i2++) s+=I[(y+j)*W+x+i2]; B[y*W+x]=s/9; }
+  gx=new Float32Array(W*H); gy=new Float32Array(W*H);
+  for (var y=2;y<H-2;y++) for (var x=2;x<W-2;x++){ var o=y*W+x;
+    gx[o]=(B[o-W+1]+2*B[o+1]+B[o+W+1]-B[o-W-1]-2*B[o-1]-B[o+W-1])/8;
+    gy[o]=(B[o+W-1]+2*B[o+W]+B[o+W+1]-B[o-W-1]-2*B[o-W]-B[o-W+1])/8; }
+  img=I;
+}
+function bil(A,x,y){ if (x<1||y<1||x>=W-2||y>=H-2) return 0; var x0=x|0, y0=y|0, fx=x-x0, fy=y-y0, o=y0*W+x0;
+  return (A[o]*(1-fx)+A[o+1]*fx)*(1-fy)+(A[o+W]*(1-fx)+A[o+W+1]*fx)*fy; }
+
+// ---- 粒子 = 輪郭 ----
+// 状態: 中心 (cx, cy)，速度 (vx, vy)，回転 phi，大きさ s，変形の係数 b[0..5] (cos 2θ, sin 2θ, cos 3θ, sin 3θ, cos 4θ, sin 4θ)，点ごとの半径のずれ d[0..K-1]
+var TH=[]; for (var j=0;j<K;j++) TH.push(2*Math.PI*j/K);
+var MODES=[[2,0],[2,1],[3,0],[3,1],[4,0],[4,1],[5,0],[5,1],[6,0],[6,1],[7,0],[7,1]];
+var NM=MODES.length;
+function contour(p){
+  var pts=new Float64Array(2*K);
+  for (var j=0;j<K;j++){ var th=TH[j], r=1;
+    for (var m=0;m<NM;m++){ if (p.b[m]===0) continue; var kk=MODES[m][0]; r+=p.b[m]*(MODES[m][1]?Math.sin(kk*th):Math.cos(kk*th)); }
+    r+=p.d[j]; r*=R0*p.s;
+    pts[2*j]=p.cx+r*Math.cos(th+p.phi); pts[2*j+1]=p.cy+r*Math.sin(th+p.phi); }
+  return pts;
+}
+function copyP(p){ return {cx:p.cx,cy:p.cy,vx:p.vx,vy:p.vy,phi:p.phi,s:p.s,b:p.b.slice(),d:p.d.slice()}; }
+function transition(p){
+  var q=copyP(p), k=P.sc;
+  q.vx=0.8*p.vx+1.6*k*randn(); q.vy=0.8*p.vy+1.6*k*randn();               // 2 次の AR (速度を持つ動き)
+  q.cx=p.cx+q.vx; q.cy=p.cy+q.vy;
+  q.phi=p.phi+0.04*k*randn(); q.s=1+0.95*(p.s-1)+0.02*k*randn();
+  var M=P.M;
+  for (var m=0;m<NM;m++) q.b[m]=(m<M)?0.92*p.b[m]+0.03*k*randn()/Math.sqrt(MODES[m][0]/2):0;       // 主な変形の方向に沿う揺らぎ
+  for (var j=0;j<K;j++) q.d[j]=(M<0)?0.92*p.d[j]+0.03*k*randn():0;       // 点ごとに自由 (比べるため)
+  return q;
+}
+// 観測: 輪郭の法線に沿って ±L 画素の範囲でエッジ (勾配の法線成分の極大) を探し，最も近い特徴点までの距離 ν を測る
+var L=12, MU=L, THR=0.035;
+function normals(pts){
+  var n=new Float64Array(2*K);
+  for (var j=0;j<K;j++){ var a=(j+K-1)%K, c=(j+1)%K, tx=pts[2*c]-pts[2*a], ty=pts[2*c+1]-pts[2*a+1], l=Math.hypot(tx,ty)||1;
+    n[2*j]=ty/l; n[2*j+1]=-tx/l; }   // 反時計回りの輪郭の外向きの法線
+  return n;
+}
+function measure(pts, keep){
+  var n=normals(pts), ll=0, feats=keep?[]:null;
+  for (var j=0;j<K;j++){
+    var x=pts[2*j], y=pts[2*j+1], nx=n[2*j], ny=n[2*j+1], g=[];
+    for (var u=-L;u<=L;u++){ var px=x+u*nx, py=y+u*ny; g.push(Math.abs(bil(gx,px,py)*nx+bil(gy,px,py)*ny)); }
+    var nu=MU, fs=[];
+    for (var i=1;i<g.length-1;i++) if (g[i]>THR && g[i]>=g[i-1] && g[i]>=g[i+1]){ var u=i-L; fs.push(u); if (Math.abs(u)<nu) nu=Math.abs(u); }
+    ll+=-Math.min(nu*nu,MU*MU)/(2*P.sig*P.sig);
+    if (keep) feats.push({x:x,y:y,nx:nx,ny:ny,fs:fs,nu:nu});
+  }
+  return keep?{ll:ll,feats:feats}:ll;
+}
+
+function twoMeans(ps,w){
+  var N=ps.length, wt=function(i){ return w?w[i]:1/N; }, mx=0, my=0;
+  for (var i=0;i<N;i++){ mx+=wt(i)*ps[i].cx; my+=wt(i)*ps[i].cy; }
+  var far=function(x,y){ var b=0,bd=-1; for (var i=0;i<N;i++){ var d=Math.hypot(ps[i].cx-x,ps[i].cy-y); if(d>bd&&wt(i)>1e-4/N){bd=d;b=i;} } return b; };
+  var a=far(mx,my), b=far(ps[a].cx,ps[a].cy), A=[ps[a].cx,ps[a].cy], B=[ps[b].cx,ps[b].cy], lab=new Uint8Array(N), wa=0, wb=0;
+  for (var it=0;it<12;it++){
+    var sa=[0,0], sb=[0,0]; wa=0; wb=0;
+    for (var i=0;i<N;i++){ var da=Math.hypot(ps[i].cx-A[0],ps[i].cy-A[1]), db=Math.hypot(ps[i].cx-B[0],ps[i].cy-B[1]);
+      lab[i]=da<=db?0:1; var v=wt(i); if(lab[i]===0){ sa[0]+=v*ps[i].cx; sa[1]+=v*ps[i].cy; wa+=v; } else { sb[0]+=v*ps[i].cx; sb[1]+=v*ps[i].cy; wb+=v; } }
+    if (wa>0) A=[sa[0]/wa,sa[1]/wa]; if (wb>0) B=[sb[0]/wb,sb[1]/wb];
+  }
+  var tot=wa+wb, split = Math.hypot(A[0]-B[0],A[1]-B[1])>0.5*R0 && Math.min(wa,wb)/tot>0.04;
+  return {split:split, lab:lab, wa:wa/tot, wb:wb/tot, mean:[mx,my]};
+}
+function meanContour(ps,w,lab,which){
+  var m=new Float64Array(2*K), s=0, N=ps.length;
+  for (var i=0;i<N;i++){ if (lab && lab[i]!==which) continue; var c=contour(ps[i]), wi=w?w[i]:1/N; s+=wi; for (var j=0;j<2*K;j++) m[j]+=wi*c[j]; }
+  for (var j=0;j<2*K;j++) m[j]/=s; return m;
+}
+var hist=[], cur={t:0,s:2};
+function init(){
+  rnd=mulberry32(seed); hist=[]; imgT=-1;
+  var c=cellsAt(0,0)[0], ps=[];
+  for (var i=0;i<P.N;i++) ps.push({cx:c.cx+3*randn(), cy:c.cy+3*randn(), vx:0, vy:0, phi:0.05*randn(), s:1+0.03*randn(), b:new Array(12).fill(0), d:new Array(K).fill(0)});
+  hist.push({t:0, prev:ps, pred:ps, w:null, post:ps, postW:null, ess:P.N, uniq:P.N, did:true});
+  cur={t:0,s:2};
+}
+function resample(ps,w){
+  var N=ps.length, c=new Float64Array(N), acc=0, out=[], idx=[];
+  for (var i=0;i<N;i++){ acc+=w[i]; c[i]=acc; }
+  var u0=rnd()/N;
+  for (var i=0;i<N;i++){ var v=(P.rs==='multi')?rnd():u0+i/N, lo=0, hi=N-1; while(lo<hi){ var mid=(lo+hi)>>1; if(c[mid]<v) lo=mid+1; else hi=mid; } idx.push(lo); out.push(copyP(ps[lo])); }
+  return {ps:out, idx:idx};
+}
+function stepTime(){
+  var h=hist[hist.length-1], t=h.t+1; render(t);
+  var pred=h.post.map(transition), lw=pred.map(function(p){ return measure(contour(p),false); }), mx=-Infinity;
+  for (var i=0;i<lw.length;i++) if (lw[i]>mx) mx=lw[i];
+  var w=new Float64Array(lw.length), sw=0, w0=h.postW;
+  for (var i=0;i<w.length;i++){ w[i]=Math.exp(lw[i]-mx)*(w0?w0[i]*w.length:1); sw+=w[i]; }   // 前の重みに尤度を掛ける
+  var s2=0; for (var i=0;i<w.length;i++){ w[i]/=sw; s2+=w[i]*w[i]; }
+  var ess=1/s2, did = P.rs!=='ess' || ess<w.length/2;
+  if (did){ var r=resample(pred,w), u=new Set(r.idx);
+    hist.push({t:t, prev:h.post, pred:pred, w:w, post:r.ps, postW:null, idx:r.idx, ess:ess, uniq:u.size, did:true}); }
+  else hist.push({t:t, prev:h.post, pred:pred, w:w, post:pred, postW:w, idx:null, ess:ess, uniq:w.length, did:false});
+}
+function next(){
+  if (cur.s<2 && cur.t>0){ cur.s++; draw(); return true; }
+  if (cur.t>=TS[P.scene]) return false;
+  if (cur.t+1>=hist.length) stepTime();
+  cur.t++; cur.s=0; draw(); return true;
+}
+function prev(){
+  if (cur.s>0 && cur.t>0){ cur.s--; draw(); return true; }
+  if (cur.t===0) return false;
+  cur.t--; cur.s=2; draw(); return true;
+}
+window.demoSteps={ next:next, prev:prev, start:function(){ cur={t:0,s:2}; draw(); }, end:function(){ while(next()){} } };
+
+// ---- 描画 ----
+var cv=document.getElementById('cv'), cw=document.getElementById('cw');
+function fit(c){ var r=c.getBoundingClientRect(), d=window.devicePixelRatio||1; c.width=Math.max(1,Math.round(r.width*d)); c.height=Math.max(1,Math.round(r.height*d)); var g=c.getContext('2d'); g.setTransform(d,0,0,d,0,0); return {g:g,w:r.width,h:r.height}; }
+var off=document.createElement('canvas'); off.width=W; off.height=H;
+function drawImage(g,showEdge){
+  var og=off.getContext('2d'), id=og.createImageData(W,H), D=id.data;
+  for (var i=0;i<W*H;i++){ var v;
+    if (showEdge){ v=Math.min(1,Math.hypot(gx[i],gy[i])/0.12); v=1-v; }
+    else v=Math.max(0,Math.min(1,img[i]*1.25));
+    D[4*i]=D[4*i+1]=D[4*i+2]=Math.round(255*v); D[4*i+3]=255; }
+  og.putImageData(id,0,0); g.imageSmoothingEnabled=true; g.drawImage(off,0,0);
+}
+function path(g,pts){ g.beginPath(); for (var j=0;j<K;j++) g.lineTo(pts[2*j],pts[2*j+1]); g.closePath(); }
+function draw(){
+  var h=hist[cur.t], s=cur.s; render(cur.t);
+  var o=fit(cv), g=o.g, sc=Math.min(o.w/W,o.h/H), ox=(o.w-W*sc)/2, oy=(o.h-H*sc)/2;
+  g.clearRect(0,0,o.w,o.h); g.save();
+  if (document.getElementById('kZoom').checked){
+    var pz=(cur.t>0&&cur.s<2)?h.pred:h.post, mx0=0, my0=0; pz.forEach(function(p){ mx0+=p.cx; my0+=p.cy; }); mx0/=pz.length; my0/=pz.length;
+    sc=Math.min(o.w,o.h)/150; g.beginPath(); g.rect(0,0,o.w,o.h); g.clip(); g.translate(o.w/2-mx0*sc,o.h/2-my0*sc); g.scale(sc,sc);
+  } else { g.translate(ox,oy); g.scale(sc,sc); }
+  drawImage(g, document.getElementById('kEdge').checked);
+  var green='15,138,108', lw=1/sc;
+  var ps, w=null;
+  if (cur.t===0) ps=h.post;
+  else if (s===0) ps=h.pred;
+  else if (s===1){ ps=h.pred; w=h.w; }
+  else { ps=h.post; w=h.postW; }
+  var wmax=0; if (w) for (var i=0;i<w.length;i++) if (w[i]>wmax) wmax=w[i];
+  // 粒子の輪郭
+  var order=ps.map(function(_,i){return i;}); if (w) order.sort(function(a,b){ return w[a]-w[b]; });
+  var base = s===2 ? Math.min(0.35, 6/ps.length+0.03) : Math.min(0.35, 8/ps.length+0.04);
+  for (var k=0;k<order.length;k++){ var i=order[k], a=w?Math.max(0.02,0.9*w[i]/wmax):base;
+    g.strokeStyle='rgba('+(w?'230,120,40':green)+','+a+')'; g.lineWidth=(w?1.6:1.1)/sc*Math.max(1,sc*0.9); path(g,contour(ps[i])); g.stroke(); }
+  // 平均の輪郭 (点ごとの平均．重み付き)
+  var hyp=null;
+  if (cur.t>0 && s>=1){
+    var ws=s===1?h.w:h.postW, tm=twoMeans(ps,ws), lwz=Math.max(1,sc*0.9);
+    function bold(m,c){ g.strokeStyle='rgba(255,255,255,0.95)'; g.lineWidth=3.2/sc*lwz; path(g,m); g.stroke();
+      g.strokeStyle=c; g.lineWidth=1.8/sc*lwz; path(g,m); g.stroke(); }
+    var all=meanContour(ps,ws,null,0);
+    if (tm.split){
+      hyp=tm;
+      g.setLineDash([4/sc,3/sc]); g.strokeStyle='rgba(255,255,255,0.8)'; g.lineWidth=1.4/sc*lwz; path(g,all); g.stroke(); g.setLineDash([]);
+      var mA=meanContour(ps,ws,tm.lab,0), mB=meanContour(ps,ws,tm.lab,1);
+      bold(mA,'rgb('+green+')'); bold(mB,'rgb(120,70,190)');
+      g.font=(13/sc)+'px sans-serif';
+      [[mA,tm.wa,'A','rgb('+green+')'],[mB,tm.wb,'B','rgb(120,70,190)']].forEach(function(a){ var ty=Infinity, tx=0;
+        for (var j=0;j<K;j++){ if (a[0][2*j+1]<ty){ ty=a[0][2*j+1]; tx=a[0][2*j]; } }
+        var lab='仮説 '+a[2]+'  '+Math.round(100*a[1])+'%'; g.fillStyle='rgba(255,255,255,0.9)'; var tw=g.measureText(lab).width;
+        g.fillRect(tx-tw/2-3/sc,ty-20/sc,tw+6/sc,16/sc); g.fillStyle=a[3]; g.fillText(lab,tx-tw/2,ty-7/sc); });
+    } else bold(all,'rgb('+green+')');
+  }
+  // 法線と特徴点 (最も重い粒子)
+  if (cur.t>0 && s===1 && document.getElementById('kNorm').checked){
+    var bi=0; for (var i=1;i<w.length;i++) if (w[i]>w[bi]) bi=i;
+    var r=measure(contour(h.pred[bi]),true);
+    r.feats.forEach(function(f){
+      g.strokeStyle='rgba(40,90,200,0.85)'; g.lineWidth=1.2/sc*Math.max(1,sc*0.8);
+      g.beginPath(); g.moveTo(f.x-L*f.nx,f.y-L*f.ny); g.lineTo(f.x+L*f.nx,f.y+L*f.ny); g.stroke();
+      f.fs.forEach(function(u){ g.fillStyle=Math.abs(u)===f.nu?'rgb(220,40,60)':'rgba(220,40,60,0.45)'; g.beginPath(); g.arc(f.x+u*f.nx,f.y+u*f.ny,(Math.abs(u)===f.nu?2.6:1.8),0,7); g.fill(); });
+      g.fillStyle='rgb(40,90,200)'; g.beginPath(); g.arc(f.x,f.y,1.8,0,7); g.fill();
+    });
+  }
+  if (document.getElementById('kTruth').checked){
+    g.strokeStyle='rgba(255,215,0,0.95)'; g.setLineDash([5/sc,4/sc]); g.lineWidth=1.5/sc*Math.max(1,sc*0.8);
+    cellsAt(0,cur.t).forEach(function(c){ g.beginPath(); for (var k=0;k<=96;k++){ var th=2*Math.PI*k/96, R=c.r(th); g.lineTo(c.cx+R*Math.cos(th),c.cy+R*Math.sin(th)); } g.stroke(); });
+    g.setLineDash([]);
+  }
+  g.restore();
+  // 横の欄
+  document.getElementById('vT').textContent=cur.t;
+  document.getElementById('tLab').textContent='時刻 '+cur.t+(cur.t>0?' ('+['遷移','測定','リサンプリング'][cur.s]+')':'');
+  // 凡例 (図の色の意味)
+  var lg=[];
+  if (cur.t===0 || cur.s===0) lg.push('<b style="color:#0f8a6c"></b>粒子 (輪郭の候補)');
+  else if (cur.s===1) lg.push('<b style="color:#e6782a"></b>粒子 (濃いほど重みが大きい)');
+  else lg.push('<b style="color:#0f8a6c"></b>リサンプリング後の粒子');
+  if (cur.t>0 && cur.s>=1) lg.push('<b style="color:#888"></b>白の太線: 重み付き平均の輪郭');
+  if (cur.t>0 && cur.s===1 && document.getElementById('kNorm').checked)
+    lg.push('最も重い粒子について: <i style="background:rgb(40,90,200)"></i>輪郭の点と法線 (青)',
+            '<i style="background:rgb(220,40,60)"></i>法線上で検出したエッジ (赤．濃い赤が輪郭の点に最も近いもの)');
+  if (document.getElementById('kTruth').checked) lg.push('<b style="color:#e6c200;border-top-style:dashed"></b>真の輪郭');
+  document.getElementById('lg').innerHTML=lg.join('<br>');
+  document.getElementById('vE').textContent=(cur.t>0&&s>=1)?(h.ess.toFixed(0)+' / '+h.w.length):'–';
+  document.getElementById('vH').textContent=hyp?('A '+Math.round(100*hyp.wa)+'% / B '+Math.round(100*hyp.wb)+'%'):(cur.t>0&&s>=1?'1 つ':'–');
+  document.getElementById('vU').textContent=(cur.t>0&&s===2)?(h.did?(h.uniq+' / '+h.w.length):'引き直さず (重みを持ち越す)'):'–';
+  var msgs=['遷移: 前の時刻の輪郭を，動き (速度を持つ 2 次の AR) と変形の揺らぎで散らす．これが今の時刻の事前分布．',
+            '測定: 各輪郭の K 点で法線 (青) に沿ってエッジ (赤) を探し，最も近いエッジまでの距離から尤度を作る．色の濃さが重み．',
+            'リサンプリング: 重みに比例して輪郭を引き直す．画像に合う輪郭が複製され，合わない輪郭は消える．太線は平均の輪郭．'];
+  document.getElementById('vMsg').textContent=cur.t===0?'時刻 0: 最初の画像で物体を選び，そのまわりに輪郭の粒子を置いた．▶ で進める．':msgs[s];
+  // 重みの棒
+  var o2=fit(cw), g2=o2.g; g2.clearRect(0,0,o2.w,o2.h);
+  if (cur.t>0 && s>=1){ var ws=Array.from(h.w).sort(function(a,b){return b-a;}), mx=ws[0], n=ws.length, bw=o2.w/n;
+    g2.fillStyle='rgba(230,120,40,0.85)'; for (var i=0;i<n;i++){ var bh=(o2.h-4)*ws[i]/mx; g2.fillRect(i*bw,o2.h-bh,Math.max(bw-0.3,0.5),bh); }
+    g2.strokeStyle='#999'; g2.setLineDash([3,3]); var y=o2.h-(o2.h-4)*(1/n)/mx; g2.beginPath(); g2.moveTo(0,y); g2.lineTo(o2.w,y); g2.stroke(); g2.setLineDash([]); }
+  document.querySelectorAll('#stages span').forEach(function(e,i){ e.classList.toggle('on', cur.t>0 && i===s); });
+  if (window.embedCaption) window.embedCaption(cur.t===0?'時刻 0':'時刻 '+cur.t+': '+['遷移 (動きと変形で散らす)','測定 (法線上のエッジで重み)','リサンプリング (重みに比例して引き直す)'][s]);
+}
+// ---- 操作 ----
+function restart(){ var t=cur.t, s=cur.s; init(); while(cur.t<t||(cur.t===t&&cur.s<s)){ if(!next()) break; } draw(); }
+function bind(id,key,fmt){ var i=document.getElementById('i'+id), o=document.getElementById('o'+id);
+  var f=function(){ P[key]=+i.value; if(o) o.textContent=fmt?fmt(+i.value):i.value; }; f();
+  i.addEventListener('change',function(){ f(); restart(); }); i.addEventListener('input',f); }
+bind('N','N'); bind('S','sc',function(v){return v.toFixed(1);}); bind('C','nc'); bind('E','noise',function(v){return v.toFixed(2);}); bind('G','sig',function(v){return v.toFixed(1);});
+document.getElementById('iR').addEventListener('change',function(e){ P.rs=e.target.value; restart(); });
+// 場面ごとの初めの設定 (事後分布が割れる様子が見やすいもの．「別の乱数」で割れずに片方へ寄る場合も見られる)
+var PRESET={free:{sig:8,rs:'multi'}, cross:{sig:12,rs:'sys'}, divide:{sig:8,rs:'sys'}};
+document.getElementById('iScene').addEventListener('change',function(e){
+  P.scene=e.target.value; var q=PRESET[P.scene];
+  P.sig=q.sig; P.rs=q.rs; document.getElementById('iG').value=q.sig; document.getElementById('oG').textContent=q.sig.toFixed(1);
+  document.getElementById('iR').value=q.rs; seed=11; stop(); init(); draw(); });
+document.getElementById('iM').addEventListener('change',function(e){ P.M=+e.target.value; restart(); }); P.M=+document.getElementById('iM').value;
+['kZoom','kNorm','kTruth','kEdge'].forEach(function(id){ document.getElementById(id).addEventListener('change',draw); });
+document.getElementById('bNext').onclick=function(){ stop(); next(); };
+document.getElementById('bPrev').onclick=function(){ stop(); prev(); };
+document.getElementById('bReset').onclick=function(){ stop(); init(); draw(); };
+document.getElementById('bSeed').onclick=function(){ stop(); seed=(seed*16807+11)%2147483647; init(); draw(); };
+var timer=null, bPlay=document.getElementById('bPlay');
+function stop(){ if(timer){ clearInterval(timer); timer=null; bPlay.textContent='再生'; } }
+bPlay.onclick=function(){ if(timer){ stop(); return; } bPlay.textContent='止める';
+  timer=setInterval(function(){ cur.s=2; if(!next()){ stop(); return; } cur.s=2; draw(); },80); };
+if (!(window.parent && window.parent!==window)) addEventListener('keydown',function(e){ if(e.target.closest('input,select')) return;
+  if(e.key==='ArrowRight'||e.key===' '){ e.preventDefault(); stop(); next(); } else if(e.key==='ArrowLeft'){ e.preventDefault(); stop(); prev(); } });
+addEventListener('resize',draw);
+// ?bare: ?embed と同じ見た目で，スライドの頁送りに段を結び付けない (はじめにの頁のように，再生して見せるだけの埋め込み)
+if (new URLSearchParams(location.search).has('bare')) document.documentElement.classList.add('embed');
+// URL で場面を選べる (cell.html?embed&scene=cross など)
+(function(){ var sc=new URLSearchParams(location.search).get('scene'); if (sc && PRESET[sc]){ var e=document.getElementById('iScene'); e.value=sc; e.dispatchEvent(new Event('change')); } })();
+init(); draw();
+})();
+</script>
+<script src="embed-steps.js"></script>
+</body>
+</html>

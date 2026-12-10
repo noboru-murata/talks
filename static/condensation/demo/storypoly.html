@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>CONDENSATION の紙芝居 (変形体を折れ線で囲む)</title>
+<style>
+  html, body { margin:0; background:#fff; font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif; }
+  #wrap { width:100%; max-width:560px; margin:0 auto; }
+  canvas { display:block; width:100%; height:auto; }
+  .bar { display:flex; gap:6px; align-items:center; padding:6px 4px; font-size:13px; color:#555; }
+  .bar button { font:inherit; padding:2px 9px; border:1px solid #ccc; background:#fff; border-radius:4px; cursor:pointer; }
+  html.embed .bar, html.still .bar { display:none; }
+  html.embed body, html.still body { overflow:hidden; }
+  html.embed #wrap, html.still #wrap { max-width:none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv" width="1120" height="940"></canvas>
+<div class="bar"><button id="bPrev">◀</button><button id="bNext">▶</button><span id="lab"></span></div></div>
+<script src="story-lib.js"></script>
+<script>
+/* 変形体を折れ線で囲む紙芝居．ぼけた塊が形を変えながら慣性を持って動く．
+   状態: 折れ線の K 個の制御点 r_1..r_K (2K 次元) と重心の速度 g (2 次元)．
+   遷移 (共通): g_{t+1} = g_t + η，全部の制御点を g_{t+1} だけ平行移動．そのうえで
+     (a) 制御点ごとに独立なランダムウォーク: r_j += σ ε_j
+     (b) つぶれない遷移: 隣の 2 点の中点へ接線の向きに引き寄せて間隔をそろえ (α_t)，法線の向きにも少しならし (α_n)，
+         揺らぎは主に法線の向き (隣どうしでなめらかにした乱数)．
+   尤度 (原論文と同じ): 制御点と辺の中点の法線上 ±L 画素で縁 (勾配の法線成分の極大) を探し，最も近い縁までの距離 ν で
+     log p = −Σ min(ν², μ²)/(2σ²)．
+   URL: ?still&step=k (1 動画 / 2 状態 = 折れ線 / 3 遷移 (a) / 4 尤度 / 5 重み / 6 リサンプリング / 7 (a) で時間がたつと /
+        8 遷移 (b) / 9 (a) と (b) を並べる / 10 推移)，?embed&mode=track (並べて追う動画)，?embed (頁送りで 1→10)． */
+(function(){
+'use strict';
+var S=Story, qp=S.qp, g=S.setupCanvas(), COL=S.COL;
+var W=420, H=420, K=+(qp.get('k')||12), N=+(qp.get('n')||300), T=150, R0=55;
+var SG=0.8, SP=2.2, SN=2.2, ST=0.5, AT=0.5, AN=0.1, L=10, MU=10, SIGL=+(qp.get('sigma')||5), THR=0.03;
+var T0=+(qp.get('t')||20), TL=+(qp.get('tl')||126);
+function center(t){ return [210+110*Math.sin(2*Math.PI*t/150), 210+80*Math.sin(2*Math.PI*t/110+1)]; }
+function radius(th,t){ return R0*(1+0.18*Math.cos(2*(th-0.02*t))+0.10*Math.cos(3*th+0.03*t)+0.08*Math.sin(th-0.05*t)); }
+var imgs={}, grads={};
+function image(t){ if (imgs[t]) return imgs[t]; var c=center(t);
+  return (imgs[t]=S.image(W,H,function(x,y){ var dx=x-c[0], dy=y-c[1], rho=Math.sqrt(dx*dx+dy*dy); if (rho>R0*1.7) return 0;
+    return 0.8/(1+Math.exp((rho-radius(Math.atan2(dy,dx),t))/3)); },0.06,3000+t)); }
+function grad(t){ return grads[t]||(grads[t]=S.gradient(image(t),W,H)); }
+function trueContour(t,n){ var c=center(t), pts=[]; for (var k=0;k<n;k++){ var th=2*Math.PI*k/n, r=radius(th,t); pts.push([c[0]+r*Math.cos(th), c[1]+r*Math.sin(th)]); } return pts; }
+function area(P){ var s=0; for (var j=0;j<P.length;j++){ var a=P[j], b=P[(j+1)%P.length]; s+=a[0]*b[1]-b[0]*a[1]; } return s/2; }
+function frames(P){ // 接線と外向きの法線
+  var sgn=area(P)>=0?1:-1, T_=[], Nn=[];
+  for (var j=0;j<K;j++){ var a=P[(j+K-1)%K], b=P[(j+1)%K], tx=b[0]-a[0], ty=b[1]-a[1], l=Math.hypot(tx,ty)||1; tx/=l; ty/=l; T_.push([tx,ty]); Nn.push([sgn*ty,-sgn*tx]); }
+  return {t:T_, n:Nn, sgn:sgn}; }
+function measurePts(P){ // 制御点と辺の中点，その法線
+  var f=frames(P), out=[];
+  for (var j=0;j<K;j++){ out.push({x:P[j][0],y:P[j][1],nx:f.n[j][0],ny:f.n[j][1]});
+    var a=P[j], b=P[(j+1)%K], ex=b[0]-a[0], ey=b[1]-a[1], l=Math.hypot(ex,ey)||1; out.push({x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,nx:f.sgn*ey/l,ny:-f.sgn*ex/l}); }
+  return out; }
+function measure(P,t,keep){ var G=grad(t), ms=measurePts(P), ll=0, feats=keep?[]:null;
+  ms.forEach(function(m){ var gs=[]; for (var u=-L;u<=L;u++){ var x=m.x+u*m.nx, y=m.y+u*m.ny; gs.push(Math.abs(S.bil(G.gx,W,H,x,y)*m.nx+S.bil(G.gy,W,H,x,y)*m.ny)); }
+    var nu=MU, fs=[]; for (var i=1;i<gs.length-1;i++) if (gs[i]>THR&&gs[i]>=gs[i-1]&&gs[i]>=gs[i+1]){ var u=i-L; fs.push(u); if (Math.abs(u)<nu) nu=Math.abs(u); }
+    ll-=Math.min(nu*nu,MU*MU)/(2*SIGL*SIGL); if (keep) feats.push({m:m,fs:fs,nu:nu}); });
+  return keep?{ll:ll,feats:feats}:ll; }
+function segX(a,b,c,d){ function o(p,q,r){ return (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]); }
+  return o(a,b,c)*o(a,b,d)<0 && o(c,d,a)*o(c,d,b)<0; }
+function tangled(P){ for (var i=0;i<K;i++) for (var j=i+2;j<K;j++){ if (i===0&&j===K-1) continue; if (segX(P[i],P[(i+1)%K],P[j],P[(j+1)%K])) return true; } return false; }
+function transition(p,kind,R){ var gx=p.g[0]+SG*R.n(), gy=p.g[1]+SG*R.n(), P=p.P.map(function(q){ return [q[0]+gx,q[1]+gy]; });
+  if (kind==='a'){ P=P.map(function(q){ return [q[0]+SP*R.n(), q[1]+SP*R.n()]; }); }
+  else { var f=frames(P), e=[]; for (var j=0;j<K;j++) e.push(R.n());
+    P=P.map(function(q,j){ var a=P[(j+K-1)%K], b=P[(j+1)%K], dx=(a[0]+b[0])/2-q[0], dy=(a[1]+b[1])/2-q[1], tt=f.t[j], nn=f.n[j];
+      var dt=dx*tt[0]+dy*tt[1], dn=dx*nn[0]+dy*nn[1], s=(e[(j+K-1)%K]+2*e[j]+e[(j+1)%K])/Math.sqrt(6), et=ST*R.n();
+      return [q[0]+AT*dt*tt[0]+AN*dn*nn[0]+SN*s*nn[0]+et*tt[0], q[1]+AT*dt*tt[1]+AN*dn*nn[1]+SN*s*nn[1]+et*tt[1]]; }); }
+  return {P:P, g:[gx,gy]}; }
+function meanPoly(ps,w){ var M=[]; for (var j=0;j<K;j++) M.push([0,0]); var n=ps.length;
+  ps.forEach(function(p,i){ var wi=w?w[i]:1/n; for (var j=0;j<K;j++){ M[j][0]+=wi*p.P[j][0]; M[j][1]+=wi*p.P[j][1]; } }); return M; }
+function spacingCV(P){ var ls=[]; for (var j=0;j<K;j++){ var a=P[j], b=P[(j+1)%K]; ls.push(Math.hypot(b[0]-a[0],b[1]-a[1])); }
+  var m=ls.reduce(function(s,v){return s+v;},0)/K, v=ls.reduce(function(s,x){return s+(x-m)*(x-m);},0)/K; return Math.sqrt(v)/m; }
+var hist={a:null,b:null}, TRUE_AREA=[];
+function init(kind){ var R=S.rng(kind==='a'?21:21), c0=trueContour(0,K), H_=[{post:[]}];
+  for (var i=0;i<N;i++) H_[0].post.push({P:c0.map(function(q){ return [q[0]+2*R.n(), q[1]+2*R.n()]; }), g:[R.n(),R.n()]});
+  return {R:R,H:H_}; }
+function upto(kind,t){ if (!hist[kind]) hist[kind]=init(kind); var st=hist[kind], H_=st.H;
+  while(H_.length<=t+1){ var s=H_.length-1, h=H_[s];
+    h.prior=h.post.map(function(p){ return transition(p,kind,st.R); });
+    var lw=h.prior.map(function(p){ return measure(p.P,s+1,false); }), mx=Math.max.apply(null,lw);
+    h.w=S.normalize(lw.map(function(v){ return Math.exp(v-mx); }));
+    var idx=S.resample(h.w,N,st.R.u), post=idx.map(function(j){ var p=h.prior[j]; return {P:p.P.map(function(q){return q.slice();}), g:p.g.slice()}; });
+    var mp=meanPoly(post,null), tc=trueContour(s+1,96);
+    H_.push({post:post, tang:post.filter(function(p){ return tangled(p.P); }).length/N, cv:post.reduce(function(a,p){ return a+spacingCV(p.P); },0)/N,
+             ar:Math.abs(area(mp))/Math.abs(area(tc)), ess:S.ess(h.w)}); }
+  return H_; }
+
+var FULL={x:10,y:30,w:420,h:420,cx:210,cy:210,s:1};
+function zoom(t,s){ var c=center(t); return {x:10,y:30,w:420,h:420,cx:c[0],cy:c[1],s:s||2.4}; }
+function half(k,t,s){ var c=center(t); return {x:k===0?10:290,y:30,w:260,h:300,cx:c[0],cy:c[1],s:s||1.6}; }
+function X(v,p){ return S.map(v,p[0],p[1]); }
+function poly(v,P,col,lw,dots){ g.strokeStyle=col; g.lineWidth=lw||1; g.beginPath(); P.forEach(function(q){ var a=X(v,q); g.lineTo(a[0],a[1]); }); g.closePath(); g.stroke();
+  if (dots){ g.fillStyle=col; P.forEach(function(q){ var a=X(v,q); g.beginPath(); g.arc(a[0],a[1],dots,0,7); g.fill(); }); } }
+function cloudPolys(v,ps,w,col){ var mw=w?Math.max.apply(null,w):1; var ord=ps.map(function(_,i){return i;}); if (w) ord.sort(function(a,b){return w[a]-w[b];});
+  S.clip(g,v,function(){ ord.forEach(function(i){ var a=w?Math.max(0.03,0.9*w[i]/mw):Math.min(0.5,10/ps.length+0.03); poly(v,ps[i].P,col.replace('A',a),1); }); }); }
+function text(lines,y){ g.fillStyle='#333'; g.font='14px sans-serif'; lines.forEach(function(s,i){ g.fillText(s,10,(y||356)+24*i); }); }
+var CA='rgba(232,118,44,A)', CB='rgba(43,179,143,A)', NAME={a:'(a) 制御点ごとに独立なランダムウォーク', b:'(b) 形状を保つ状態遷移'};
+function pickParticle(H_,t){ var c=center(t), best=1e9, bp=H_[t].post[0]; H_[t].post.forEach(function(p){ var m=meanPoly([p]); var d=0; for (var j=0;j<K;j++){ d+=Math.abs(Math.hypot(m[j][0]-c[0],m[j][1]-c[1])-radius(Math.atan2(m[j][1]-c[1],m[j][0]-c[0]),t)); } if (d<best){ best=d; bp=p; } }); return bp; }
+function sampleSucc(p,kind,n){ var R=S.rng(77), out=[]; for (var i=0;i<n;i++) out.push(transition(p,kind,R)); return out; }
+
+function draw(step){
+  S.resize(g,560,470); var t=T0;
+  switch(step){
+  case 1: { S.drawImage(g,image(t),W,H,FULL); S.caption(g,'時刻 t: 変形しながら移動する物体');
+    S.clip(g,FULL,function(){ g.strokeStyle='rgba(255,207,63,0.6)'; g.setLineDash([3,4]); g.lineWidth=1.2; g.beginPath(); for (var s=0;s<=t;s++){ var a=X(FULL,center(s)); g.lineTo(a[0],a[1]); } g.stroke(); g.setLineDash([]); });
+    S.legend(g,[{kind:'line',col:'rgba(255,207,63,0.8)',label:'重心の軌跡'}],440,60); break; }
+  case 2: { var H_=upto('b',t), v=zoom(t,2.6), p=pickParticle(H_,t); S.drawImage(g,image(t),W,H,v); S.caption(g,'時刻 t (拡大): 粒子 1 個 = 折れ線 1 本');
+    S.clip(g,v,function(){ poly(v,p.P,'#ffcf3f',2,3.5); p.P.forEach(function(q,j){ var a=X(v,q), m=meanPoly([p]), c=[0,0]; m.forEach(function(r){ c[0]+=r[0]/K; c[1]+=r[1]/K; });
+        var b=X(v,c), dx=a[0]-b[0], dy=a[1]-b[1], l=Math.hypot(dx,dy); if (j%3===0) S.mtext(g,'r_{'+(j+1)+'}',a[0]+dx/l*16-8,a[1]+dy/l*16+5,14,'#ffcf3f'); });
+      var m=meanPoly([p]), c=[0,0]; m.forEach(function(r){ c[0]+=r[0]/K; c[1]+=r[1]/K; }); var a=X(v,c); g.fillStyle='#ffcf3f'; g.beginPath(); g.arc(a[0],a[1],4,0,7); g.fill();
+      S.arrow(g,a[0],a[1],a[0]+p.g[0]*v.s*6,a[1]+p.g[1]*v.s*6,'#ffcf3f'); S.mtext(g,'g_{t} ×6',a[0]+p.g[0]*v.s*6+6,a[1]+p.g[1]*v.s*6+4,14,'#ffcf3f'); });
+    S.legend(g,[{kind:'line',col:'#ffcf3f',label:'折れ線 ('+K+' 点)'},{kind:'line',col:'#ffcf3f',label:'重心の速度 (6 倍)'}],440,60); break; }
+  case 3: case 8: { var kind=step===3?'a':'b', H_=upto(kind,t), v=zoom(t+1,2.6), p=pickParticle(H_,t), ss=sampleSucc(p,kind,8);
+    S.drawImage(g,image(t+1),W,H,v,image(t)); S.caption(g,'時刻 t → t+1 (拡大): 状態遷移 '+(kind==='a'?'(a)':'(b)')+' の標本 8 本');
+    S.clip(g,v,function(){ poly(v,p.P,'rgba(255,207,63,0.9)',2,3); ss.forEach(function(q){ poly(v,q.P,kind==='a'?'rgba(232,118,44,0.85)':'rgba(43,179,143,0.9)',1.3,2); }); });
+    S.legend(g,[{kind:'line',col:'#ffcf3f',label:'時刻 t の粒子'},{kind:'line',col:kind==='a'?COL.p:'#2bb38f',label:'状態遷移後'}],440,60); break; }
+  case 4: { var H_=upto('a',t), v=zoom(t+1,2.6), p=H_[t].prior[H_[t].w.indexOf(Math.max.apply(null,H_[t].w))], r=measure(p.P,t+1,true);
+    S.drawImage(g,image(t+1),W,H,v); S.caption(g,'時刻 t+1 (拡大): 法線上のエッジによる尤度');
+    S.clip(g,v,function(){ poly(v,p.P,'#ffcf3f',1.5,0); r.feats.forEach(function(f){ var m=f.m, a=X(v,[m.x-L*m.nx,m.y-L*m.ny]), b=X(v,[m.x+L*m.nx,m.y+L*m.ny]);
+        g.strokeStyle='rgba(120,160,255,0.9)'; g.lineWidth=1.3; g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke();
+        f.fs.forEach(function(u){ var c=X(v,[m.x+u*m.nx,m.y+u*m.ny]); g.fillStyle=Math.abs(u)===f.nu?'rgb(240,60,80)':'rgba(240,60,80,0.45)'; g.beginPath(); g.arc(c[0],c[1],Math.abs(u)===f.nu?3:2,0,7); g.fill(); });
+        var o=X(v,[m.x,m.y]); g.fillStyle='rgb(120,160,255)'; g.beginPath(); g.arc(o[0],o[1],2.2,0,7); g.fill(); }); });
+    S.legend(g,[{kind:'line',col:'rgb(120,160,255)',label:'法線'},{kind:'line',col:'rgb(240,60,80)',label:'最も近いエッジ'}],440,60); break; }
+  case 5: case 6: { var H_=upto('a',t), v=zoom(t+1,2.2); S.drawImage(g,image(t+1),W,H,v);
+    S.caption(g,step===5?'時刻 t+1 (拡大): 重みの計算':'時刻 t+1 (拡大): リサンプリング');
+    cloudPolys(v,step===5?H_[t].prior:H_[t+1].post,step===5?H_[t].w:null,CA);
+    S.legend(g,[{kind:'line',col:COL.p,label:step===5?'濃さ = 重み':'事後分布の粒子'}],440,60); break; }
+  case 7: { var H_=upto('a',TL), v=zoom(TL,1.9); S.drawImage(g,image(TL),W,H,v); S.caption(g,'(a) による時刻 '+TL+' の事後分布');
+    S.clip(g,v,function(){ H_[TL].post.forEach(function(p){ var bad=tangled(p.P); poly(v,p.P,bad?'rgba(240,60,80,0.35)':'rgba(232,118,44,0.18)',1); });
+      poly(v,meanPoly(H_[TL].post),'#ffffff',2.2,3); });
+    S.legend(g,[{kind:'line',col:'rgb(240,60,80)',label:'自己交差した折れ線'},{kind:'line',col:'#999',label:'平均の折れ線 (白)'}],440,60);
+    g.fillStyle='#333'; g.font='13px sans-serif'; g.fillText('自己交差 '+Math.round(100*H_[TL].tang)+'%',440,130); break; }
+  case 9: { S.resize(g,560,640);
+    ['a','b'].forEach(function(kind,i){ var H_=upto(kind,TL), v={x:0,y:i===0?0:328,w:560,h:312,cx:center(TL)[0],cy:center(TL)[1],s:1.9}; S.drawImage(g,image(TL),W,H,v);
+      S.clip(g,v,function(){ H_[TL].post.forEach(function(p){ var bad=tangled(p.P); poly(v,p.P,bad?'rgba(240,60,80,0.35)':(kind==='a'?'rgba(232,118,44,0.18)':'rgba(43,179,143,0.18)'),1); });
+        poly(v,meanPoly(H_[TL].post),'#ffffff',2,2.5); });
+      S.tag(g,kind==='a'?'(a) 独立なランダムウォーク':'(b) 形状を保つ状態遷移',v.x+10,v.y+22,kind==='a'?COL.p:'#2bb38f');
+      S.tag(g,'自己交差 '+Math.round(100*H_[TL].tang)+'%',v.x+v.w-150,v.y+v.h-12,'#333',13); }); break; }
+  case 10: { var A=upto('a',T-1), B=upto('b',T-1); S.caption(g,T+' フレームの推移');
+    function pl(box,key,label,ymax){ g.strokeStyle='#ccc'; g.lineWidth=1; g.strokeRect(box.x,box.y,box.w,box.h); g.fillStyle='#666'; g.font='12px sans-serif'; g.fillText(label,box.x+4,box.y-5); g.fillText(ymax,box.x-26,box.y+10); g.fillText('0',box.x-12,box.y+box.h);
+      [[A,COL.p],[B,'#2bb38f']].forEach(function(z){ g.strokeStyle=z[1]; g.lineWidth=1.6; g.beginPath(); for (var s=1;s<T;s++) g.lineTo(box.x+box.w*s/T, box.y+box.h-box.h*Math.min(1,z[0][s][key]/ymax)); g.stroke(); }); }
+    pl({x:40,y:60,w:500,h:100},'tang','自己交差した粒子の割合',1);
+    pl({x:40,y:195,w:500,h:100},'cv','辺の長さのばらつき (変動係数)',1);
+    pl({x:40,y:330,w:500,h:90},'ar','平均の折れ線の面積 / 真の面積',1.5);
+    g.font='12px sans-serif'; g.fillStyle=COL.p; g.fillText('━ '+NAME.a,40,446); g.fillStyle='#2bb38f'; g.fillText('━ '+NAME.b,40,464); break; }
+  }
+}
+var mode=qp.get('mode');
+if (qp.has('still')){ draw(+(qp.get('step')||1)); return; }
+if (mode==='track'){ var tt=1; S.resize(g,1050,700); setInterval(function(){ S.resize(g,1050,700);
+    ['a','b'].forEach(function(kind,i){ var H_=upto(kind,tt), c=center(tt), v={x:i===0?0:530,y:44,w:520,h:600,cx:c[0],cy:c[1],s:2.4}; S.drawImage(g,image(tt),W,H,v);
+      S.clip(g,v,function(){ H_[tt].post.forEach(function(p){ poly(v,p.P,tangled(p.P)?'rgba(240,60,80,0.3)':(kind==='a'?'rgba(232,118,44,0.15)':'rgba(43,179,143,0.15)'),1); }); poly(v,meanPoly(H_[tt].post),'#fff',2.2,3); });
+      g.font='bold 22px sans-serif'; g.fillStyle=kind==='a'?COL.p:'#2bb38f'; g.fillText(kind==='a'?'(a) 制御点ごとに独立なランダムウォーク':'(b) 形状を保つ状態遷移',v.x+4,30);
+      S.tag(g,'自己交差 '+Math.round(100*H_[tt].tang)+'%',v.x+v.w-190,v.y+v.h-16,'#333',18); });
+    g.fillStyle='#333'; g.font='18px sans-serif'; g.fillText('時刻 '+tt+'　赤: 自己交差した折れ線，白: 平均の折れ線',4,680);
+    tt=tt%(T-2)+1; },120); return; }
+S.stepper(1,10,function(k){ draw(k); document.getElementById('lab').textContent='段 '+k; });
+document.getElementById('bNext').onclick=function(){ window.demoSteps.next(); }; document.getElementById('bPrev').onclick=function(){ window.demoSteps.prev(); };
+})();
+</script>
+<script src="embed-steps.js"></script>
+</body>
+</html>

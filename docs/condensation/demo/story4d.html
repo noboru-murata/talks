@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>CONDENSATION の紙芝居 (位置と速度: 遷移のモデルを比べる)</title>
+<style>
+  html, body { margin:0; background:#fff; font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif; }
+  #wrap { width:100%; max-width:560px; margin:0 auto; }
+  canvas { display:block; width:100%; height:auto; }
+  .bar { display:flex; gap:6px; align-items:center; padding:6px 4px; font-size:13px; color:#555; }
+  .bar button { font:inherit; padding:2px 9px; border:1px solid #ccc; background:#fff; border-radius:4px; cursor:pointer; }
+  html.embed .bar, html.still .bar { display:none; }
+  html.embed body, html.still body { overflow:hidden; }
+  html.embed #wrap, html.still #wrap { max-width:none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv" width="1120" height="940"></canvas>
+<div class="bar"><button id="bPrev">◀</button><button id="bNext">▶</button><span id="lab"></span></div></div>
+<script src="story-lib.js"></script>
+<script>
+/* 位置と速度 (4 次元) の紙芝居．慣性を持って動く点 (壁で跳ね返る) を，同じ動画で 2 つの遷移のモデルで追う．
+   RW (位置だけ): x_{t+1} = x_t + ε，ε ~ N(0, σ_RW² I)
+   CV (位置と速度): v_{t+1} = v_t + η，x_{t+1} = x_t + v_{t+1} + ε，η ~ N(0, σ_v² I)，ε ~ N(0, σ_x² I)
+   尤度はどちらも点のぼけを Gauss で近似した密度．粒子の数は同じ．
+   URL: ?still&step=k (1 動画 / 2 状態 (位置と速度) / 3 1 つの粒子の遷移を比べる / 4 事前分布を比べる / 5 事後分布を比べる /
+        6 誤差と広がりの推移 / 7 向きが急に変わる所)，?embed&mode=track (2 つを並べて追う動画)，?embed (頁送りで 1→7)． */
+(function(){
+'use strict';
+var S=Story, qp=S.qp, g=S.setupCanvas(), COL=S.COL;
+var W=420, H=420, BLUR=14, N=+(qp.get('n')||150), T=200;
+var SRW=+(qp.get('srw')||9), SV=1.2, SX=2.0;
+var T0=+(qp.get('t')||30);
+// 真の軌道: 速さ 7.5 画素/フレーム，向きはゆっくり曲がり，壁で跳ね返る (急に向きが変わる)
+var TR=[], TURNS=[]; (function(){ var x=90, y=320, a=-0.55, sp=7.5;
+  for (var t=0;t<=T+2;t++){ TR.push([x,y]); a+=0.035*Math.sin(t/14); var vx=sp*Math.cos(a), vy=sp*Math.sin(a), turned=false;
+    if (x+vx<45||x+vx>W-45){ a=Math.PI-a; turned=true; } if (y+vy<45||y+vy>H-45){ a=-a; turned=true; }
+    if (turned) TURNS.push(t+1); x+=sp*Math.cos(a); y+=sp*Math.sin(a); } })();
+function truth(t){ return TR[t]; }
+var TT=+(qp.get('tturn')||TURNS.filter(function(s){ return s>40; })[0]||60);
+var imgs={}; function image(t){ if (imgs[t]) return imgs[t]; var c=truth(t);
+  return (imgs[t]=S.image(W,H,function(x,y){ var dx=x-c[0], dy=y-c[1]; return Math.exp(-(dx*dx+dy*dy)/(2*BLUR*BLUR)); },0.06,2000+t)); }
+function lik(p,t){ var c=truth(t), dx=p[0]-c[0], dy=p[1]-c[1]; return 0.02+Math.exp(-(dx*dx+dy*dy)/(2*BLUR*BLUR)); }
+// 2 つのモデルを同じ動画で走らせる
+function run(kind, seed){ var R=S.rng(seed), c=truth(0), H=[{post:[]}];
+  for (var i=0;i<N;i++) H[0].post.push([c[0]+5*R.n(), c[1]+5*R.n(), 4*R.n(), 4*R.n()]);
+  for (var t=0;t<T;t++){ var h=H[t];
+    h.prior=h.post.map(function(p){ if (kind==='rw') return [p[0]+SRW*R.n(), p[1]+SRW*R.n(), 0, 0];
+      var vx=p[2]+SV*R.n(), vy=p[3]+SV*R.n(); return [p[0]+vx+SX*R.n(), p[1]+vy+SX*R.n(), vx, vy]; });
+    h.w=S.normalize(h.prior.map(function(p){ return lik(p,t+1); }));
+    var idx=S.resample(h.w,N,R.u), post=idx.map(function(j){ return h.prior[j].slice(); });
+    var m=[0,0]; post.forEach(function(p){ m[0]+=p[0]/N; m[1]+=p[1]/N; }); var sp=0; post.forEach(function(p){ sp+=((p[0]-m[0])*(p[0]-m[0])+(p[1]-m[1])*(p[1]-m[1]))/N; });
+    var pm=[0,0]; h.prior.forEach(function(p){ pm[0]+=p[0]/N; pm[1]+=p[1]/N; }); var c1=truth(t+1);
+    H.push({post:post, err:Math.hypot(m[0]-c1[0],m[1]-c1[1]), spread:Math.sqrt(sp), perr:Math.hypot(pm[0]-c1[0],pm[1]-c1[1]), ess:S.ess(h.w)}); }
+  return H; }
+var M={rw:run('rw',11), cv:run('cv',11)};
+var RGB={'#e8762c':'232,118,44','#2bb38f':'43,179,143'};
+var NAME={rw:'位置のみ (ランダムウォーク)', cv:'位置と速度 (等速度モデル)'}, MC={rw:'#e8762c', cv:'#2bb38f'};
+
+var FULL={x:10,y:30,w:420,h:420,cx:210,cy:210,s:1};
+function spanel(k,t,s){ var c=truth(t+1); return {x:0,y:k===0?0:328,w:560,h:312,cx:c[0],cy:c[1],s:s||1.7}; }
+function panel(k,t,s){ var c=truth(t+1); return {x:k===0?10:290,y:30,w:260,h:300,cx:c[0],cy:c[1],s:s||1.7}; }
+function X(v,p){ return S.map(v,p[0],p[1]); }
+function title2(){ g.font='bold 14px sans-serif'; g.fillStyle=MC.rw; g.fillText(NAME.rw,10,22); g.fillStyle=MC.cv; g.fillText(NAME.cv,290,22); }
+function ring(v,p,r,col,dash){ var a=X(v,p); S.circle(g,a[0],a[1],r*v.s,col,1.5,dash); }
+function plot(box,key,label,tmax,yl){ // 2 つのモデルの量の推移
+  g.strokeStyle='#ccc'; g.lineWidth=1; g.strokeRect(box.x,box.y,box.w,box.h);
+  var ymax=yl||0; ['rw','cv'].forEach(function(k){ for (var t=1;t<=tmax;t++) ymax=Math.max(ymax,M[k][t][key]); });
+  ymax=Math.ceil(ymax/5)*5||5;
+  g.fillStyle='#666'; g.font='12px sans-serif'; g.fillText(label,box.x+4,box.y-5); g.fillText(ymax,box.x-22,box.y+10); g.fillText('0',box.x-12,box.y+box.h);
+  TURNS.forEach(function(s){ if (s>tmax) return; var x=box.x+box.w*s/T; g.strokeStyle='rgba(224,71,91,0.35)'; g.beginPath(); g.moveTo(x,box.y); g.lineTo(x,box.y+box.h); g.stroke(); });
+  ['rw','cv'].forEach(function(k){ g.strokeStyle=MC[k]; g.lineWidth=1.6; g.beginPath();
+    for (var t=1;t<=tmax;t++) g.lineTo(box.x+box.w*t/T, box.y+box.h-box.h*Math.min(1,M[k][t][key]/ymax)); g.stroke(); });
+}
+function cloud(v,ps,w,col,size){ var mw=w?Math.max.apply(null,w):1;
+  S.clip(g,v,function(){ ps.forEach(function(p,i){ var a=X(v,p); S.dot(g,a[0],a[1],w?S.rW(w[i],ps.length,size||3.5):(size||3.5),RGB[col]||'232,118,44',0.25); }); }); }
+
+function draw(step){
+  S.resize(g,560,470); var t=T0;
+  switch(step){
+  case 1: { S.drawImage(g,image(t),W,H,FULL); S.caption(g,'時刻 t: 慣性をもって移動する輝点 (壁で反射)');
+    S.clip(g,FULL,function(){ g.strokeStyle='rgba(255,207,63,0.6)'; g.setLineDash([3,4]); g.lineWidth=1.2; g.beginPath(); for (var s=Math.max(0,t-25);s<=t;s++){ var a=X(FULL,truth(s)); g.lineTo(a[0],a[1]); } g.stroke(); g.setLineDash([]);
+      var a=X(FULL,truth(t)), b=truth(t+1), c=truth(t); S.arrow(g,a[0],a[1],a[0]+5*(b[0]-c[0]),a[1]+5*(b[1]-c[1]),'#ffcf3f'); });
+    S.legend(g,[{kind:'line',col:'rgba(255,207,63,0.8)',label:'軌跡'},{kind:'line',col:'#ffcf3f',label:'速度'}],440,60); break; }
+  case 2: { var v={x:10,y:30,w:420,h:420,cx:truth(t)[0],cy:truth(t)[1],s:2.4}; S.drawImage(g,image(t),W,H,v); S.caption(g,'時刻 t (拡大): 状態 = 位置と速度');
+    var p=M.cv[t].post[0], best=1e9; M.cv[t].post.forEach(function(q){ var d=Math.hypot(q[0]-truth(t)[0],q[1]-truth(t)[1]); if (d<best){ best=d; p=q; } });
+    S.clip(g,v,function(){ var a=X(v,p); S.dot(g,a[0],a[1],7,'255,207,63',0.8); S.arrow(g,a[0],a[1],a[0]+p[2]*v.s*3,a[1]+p[3]*v.s*3,COL.p1);
+      S.mtext(g,'(u_{t}, v_{t})',a[0]-70,a[1]+24,15,'#ffcf3f'); S.mtext(g,'( u̇_{t}, v̇_{t}) ×3',a[0]+p[2]*v.s*3+8,a[1]+p[3]*v.s*3,15,'#ffcf3f'); });
+    S.legend(g,[{kind:'o',rgb:'255,207,63',a:0.8,col:COL.p1,label:'位置'},{kind:'line',col:COL.p1,label:'速度 (3 倍で表示)'}],440,60); break; }
+  case 3: { // 1 つの粒子からの遷移を 40 回引いて比べる (上下に並べる)
+    S.resize(g,560,640); var c=truth(t), d=truth(t+1), p=[c[0],c[1],d[0]-c[0],d[1]-c[1]], R=S.rng(5), A=[], B=[];
+    for (var i=0;i<40;i++){ A.push([p[0]+SRW*R.n(),p[1]+SRW*R.n()]); var vx=p[2]+SV*R.n(), vy=p[3]+SV*R.n(); B.push([p[0]+vx+SX*R.n(),p[1]+vy+SX*R.n()]); }
+    [0,1].forEach(function(k){ var v=spanel(k,t,3.0); v.cx=(c[0]+d[0])/2; v.cy=(c[1]+d[1])/2; S.drawImage(g,image(t+1),W,H,v,image(t));
+      S.clip(g,v,function(){ var a=X(v,p); S.dot(g,a[0],a[1],5,'255,207,63',0.9);
+        (k===0?A:B).forEach(function(q){ var b=X(v,q); S.dot(g,b[0],b[1],4,k===0?'232,118,44':'43,179,143',0.35); });
+        if (k===1) S.arrow(g,a[0],a[1],a[0]+p[2]*v.s,a[1]+p[3]*v.s,'#ffcf3f',1.5); ring(v,d,BLUR,'rgba(255,255,255,0.6)',[4,4]); });
+      S.tag(g,k===0?NAME.rw:NAME.cv,v.x+10,v.y+22,k===0?MC.rw:MC.cv); }); break; }
+  case 4: case 5: { S.resize(g,560,640);
+    ['rw','cv'].forEach(function(k,i){ var v=spanel(i,t,2.2); S.drawImage(g,image(t+1),W,H,v,image(t));
+      cloud(v,M[k][t].prior,step===5?M[k][t].w:null,MC[k]); S.clip(g,v,function(){ ring(v,truth(t+1),BLUR,'rgba(255,255,255,0.7)',[4,4]); });
+      S.tag(g,NAME[k],v.x+10,v.y+22,MC[k]);
+      S.tag(g,step===4?('予測の誤差 '+M[k][t+1].perr.toFixed(1)+' 画素'):('有効標本数 '+M[k][t+1].ess.toFixed(0)+' / '+N),v.x+v.w-190,v.y+v.h-12,'#333',13); });
+    break; }
+  case 6: { S.caption(g,'200 フレームの推移 (縦の赤線: 反射の時刻)');
+    plot({x:40,y:60,w:500,h:110},'err','位置の誤差 (事後平均と真の位置の距離，画素)',T);
+    plot({x:40,y:205,w:500,h:110},'spread','事後分布の広がり (画素)',T);
+    plot({x:40,y:350,w:500,h:70},'ess','有効標本数',T,N);
+    var av=function(k,key){ var s=0,n=0; for (var u=1;u<=T;u++){ s+=M[k][u][key]; n++; } return s/n; };
+    g.font='12px sans-serif'; g.fillStyle=MC.rw; g.fillText('━ '+NAME.rw+'  平均: 誤差 '+av('rw','err').toFixed(1)+'，広がり '+av('rw','spread').toFixed(1)+'，有効標本数 '+av('rw','ess').toFixed(0),40,450);
+    g.fillStyle=MC.cv; g.fillText('━ '+NAME.cv+'  平均: 誤差 '+av('cv','err').toFixed(1)+'，広がり '+av('cv','spread').toFixed(1)+'，有効標本数 '+av('cv','ess').toFixed(0),40,466); break; }
+  case 7: { var t1=TT; S.resize(g,560,640);
+    ['rw','cv'].forEach(function(k,i){ var v=spanel(i,t1-1,2.0); S.drawImage(g,image(t1),W,H,v,image(t1-1)); cloud(v,M[k][t1-1].prior,null,MC[k]);
+      S.clip(g,v,function(){ ring(v,truth(t1),BLUR,'rgba(255,255,255,0.7)',[4,4]); g.strokeStyle='rgba(255,207,63,0.7)'; g.setLineDash([3,4]); g.lineWidth=1.4; g.beginPath();
+        for (var s=t1-8;s<=t1;s++){ var a=X(v,truth(s)); g.lineTo(a[0],a[1]); } g.stroke(); g.setLineDash([]); });
+      S.tag(g,NAME[k],v.x+10,v.y+22,MC[k]); S.tag(g,'予測の誤差 '+M[k][t1].perr.toFixed(1)+' 画素',v.x+v.w-190,v.y+v.h-12,'#333',13); }); break; }
+  }
+}
+var mode=qp.get('mode');
+if (qp.has('still')){ draw(+(qp.get('step')||1)); return; }
+if (mode==='track'){ var tt=1; setInterval(function(){ g.clearRect(0,0,560,470); title2();
+    ['rw','cv'].forEach(function(k,i){ var c=truth(tt), v={x:i===0?10:290,y:30,w:260,h:260,cx:210,cy:210,s:260/420}; S.drawImage(g,image(tt),W,H,v); cloud(v,M[k][tt].post,null,MC[k],2.5); });
+    plot({x:40,y:320,w:500,h:120},'err','位置の誤差 (画素)',tt); tt=tt%(T-1)+1; },90); return; }
+S.stepper(1,7,function(k){ draw(k); document.getElementById('lab').textContent='段 '+k; });
+document.getElementById('bNext').onclick=function(){ window.demoSteps.next(); }; document.getElementById('bPrev').onclick=function(){ window.demoSteps.prev(); };
+})();
+</script>
+<script src="embed-steps.js"></script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CONDENSATION の原理 (1 次元の追跡)</title>
+<style>
+  :root { --fg:#1f2a2a; --mute:#6b7777; --line:#d5dddd; --bg:#fbfcfc;
+          --truth:#1f2a2a; --pf:#0f8a6c; --kf:#c0612b; --meas:#7a8686; --like:#6a4fb3; --hl:#e9f4f0; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif; font-size:14px; }
+  body { display:flex; flex-direction:column; }
+  header { padding:8px 14px 4px; display:flex; align-items:baseline; gap:12px; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .sub { color:var(--mute); font-size:13px; }
+  html.embed header { display:none; }
+  .bar { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; padding:4px 14px 6px; border-bottom:1px solid var(--line); }
+  .bar label { display:flex; align-items:center; gap:6px; color:var(--mute); }
+  .bar input[type=range] { width:110px; }
+  .bar output { min-width:2.6em; color:var(--fg); font-variant-numeric: tabular-nums; }
+  button { font:inherit; padding:3px 10px; border:1px solid var(--line); background:#fff; border-radius:4px; cursor:pointer; }
+  button:hover { background:var(--hl); }
+  .stages { display:flex; gap:4px; margin-left:auto; }
+  .stages span { padding:2px 8px; border-radius:10px; color:var(--mute); border:1px solid var(--line); font-size:13px; }
+  .stages span.on { background:var(--pf); color:#fff; border-color:var(--pf); }
+  main { flex:1; display:grid; grid-template-rows: 40fr 60fr; min-height:0; }
+  canvas { width:100%; height:100%; display:block; }
+  .pane { position:relative; min-height:0; }
+  .legend { position:absolute; right:12px; top:6px; font-size:12px; color:var(--mute); display:flex; gap:12px; background:rgba(251,252,252,.85); padding:2px 6px; }
+  .legend i { display:inline-block; width:18px; height:0; border-top:2px solid; vertical-align:middle; margin-right:4px; }
+  .info { position:absolute; right:14px; top:4px; font-size:12px; color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <h1>CONDENSATION の原理</h1>
+  <span class="sub">1 次元の追跡: 遷移 → 尤度で重み → リサンプリング．Kalman フィルタと比べる</span>
+</header>
+<div class="bar">
+  <button id="bPrev" title="一段戻る (←)">◀</button>
+  <button id="bNext" title="一段進む (→)">▶</button>
+  <button id="bPlay">再生</button>
+  <button id="bReset" title="同じ乱数で最初から">最初から</button>
+  <button id="bSeed" title="別の乱数で最初から">別の乱数</button>
+  <label>粒子数 <input id="iN" type="range" min="10" max="2000" step="10" value="300"><output id="oN"></output></label>
+  <label>遷移の幅 <input id="iQ" type="range" min="0.05" max="1.5" step="0.05" value="0.4"><output id="oQ"></output></label>
+  <label>紛らわしい点 <input id="iL" type="range" min="0" max="8" step="0.5" value="2"><output id="oL"></output></label>
+  <label>リサンプリング <select id="iR"><option value="multi">復元抽出</option><option value="sys">系統</option></select></label>
+  <div class="stages" id="stages"><span>遷移</span><span>尤度</span><span>重み付け</span><span>リサンプリング</span></div>
+</div>
+<main>
+  <div class="pane"><canvas id="cTop"></canvas>
+    <div class="legend"><span><i style="border-color:var(--truth)"></i>真の状態</span><span><i style="border-color:var(--pf)"></i>CONDENSATION の平均</span><span><i style="border-color:var(--kf)"></i>Kalman (最近傍の観測)</span><span>● 観測</span></div>
+  </div>
+  <div class="pane"><canvas id="cBot"></canvas><div class="info" id="info"></div></div>
+</main>
+<script>
+(function(){
+'use strict';
+// ---- 乱数 (種で再現できる) ----
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+var rnd, seed = 7;
+function randn(){ var u=0,v=0; while(u===0)u=rnd(); v=rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+function poisson(l){ var L=Math.exp(-l), k=0, p=1; do { k++; p*=rnd(); } while(p>L); return k-1; }
+
+var XMIN=-8, XMAX=8, T=120, PD=0.9, R=0.3;   // 観測の範囲・時間・検出の確率・観測の雑音
+function truth(t){ return 3.2*Math.sin(2*Math.PI*t/70) + 2.2*Math.sin(2*Math.PI*t/19+0.6); }
+
+var P = {N:300, q:0.4, lam:2, rs:'multi'};
+var hist = [];        // 時刻ごとの記録
+var cur = {t:0, s:3}; // 表示している時刻と段 (0 遷移，1 尤度，2 重み付け，3 リサンプリング)
+
+function likelihood(x, Z){
+  var rho = P.lam/(XMAX-XMIN), s = (1-PD)*rho + 1e-9, c = PD/(Math.sqrt(2*Math.PI)*R);
+  for (var m=0;m<Z.length;m++){ var d=(Z[m]-x)/R; s += c*Math.exp(-0.5*d*d); }
+  return s;
+}
+function observe(t){
+  var Z=[], x=truth(t);
+  if (rnd()<PD) Z.push(x+R*randn());
+  var k=poisson(P.lam); for (var i=0;i<k;i++) Z.push(XMIN+(XMAX-XMIN)*rnd());
+  return Z;
+}
+function resample(xs, w){
+  var N=xs.length, out=new Float64Array(N), c=new Float64Array(N), acc=0;
+  for (var i=0;i<N;i++){ acc+=w[i]; c[i]=acc; }
+  if (P.rs==='sys'){ var u=rnd()/N, j=0; for (var i=0;i<N;i++){ var v=u+i/N; while(j<N-1&&c[j]<v) j++; out[i]=xs[j]; } }
+  else { for (var i=0;i<N;i++){ var v=rnd(), lo=0, hi=N-1; while(lo<hi){ var mid=(lo+hi)>>1; if(c[mid]<v) lo=mid+1; else hi=mid; } out[i]=xs[lo]; } }
+  return out;
+}
+function init(){
+  rnd = mulberry32(seed); hist = [];
+  var N=P.N, xs=new Float64Array(N), x0=truth(0);
+  for (var i=0;i<N;i++) xs[i]=x0+0.5*randn();
+  hist.push({t:0, prev:xs, pred:xs, Z:[], like:null, w:null, post:xs, mean:mean(xs), kf:{m:x0, P:0.25, mp:x0, Pp:0.25, z:null}, ess:N, uniq:N});
+  cur = {t:0, s:3};
+}
+function mean(xs){ var s=0; for (var i=0;i<xs.length;i++) s+=xs[i]; return s/xs.length; }
+function stepTime(){
+  var h=hist[hist.length-1], t=h.t+1, N=P.N, prev=h.post, pred=new Float64Array(N);
+  for (var i=0;i<N;i++) pred[i]=prev[i]+P.q*randn();                  // 確率遷移
+  var Z=observe(t), w=new Float64Array(N), sw=0;
+  for (var i=0;i<N;i++){ w[i]=likelihood(pred[i],Z); sw+=w[i]; }        // 尤度
+  var s2=0; for (var i=0;i<N;i++){ w[i]/=sw; s2+=w[i]*w[i]; }           // 重みの正規化
+  var post=resample(pred,w);                                           // リサンプリング
+  var wm=0; for (var i=0;i<N;i++) wm+=w[i]*pred[i];
+  var seen=new Set(); for (var i=0;i<N;i++) seen.add(post[i]);
+  // Kalman フィルタ (ランダムウォーク＋予測に最も近い観測を使う．ゲートの外なら更新しない)
+  var k=h.kf, mp=k.m, Pp=k.P+P.q*P.q, S=Pp+R*R, best=null, bd=Infinity;
+  for (var m=0;m<Z.length;m++){ var d=Math.abs(Z[m]-mp); if(d<bd){bd=d;best=Z[m];} }
+  var mn=mp, Pn=Pp, used=null;
+  if (best!==null && bd<3*Math.sqrt(S)){ var K=Pp/S; mn=mp+K*(best-mp); Pn=(1-K)*Pp; used=best; }
+  hist.push({t:t, prev:prev, pred:pred, Z:Z, w:w, post:post, mean:wm, kf:{m:mn,P:Pn,mp:mp,Pp:Pp,z:used}, ess:1/s2, uniq:seen.size});
+}
+// ---- 段の移動 ----
+function next(){
+  if (cur.s<3){ cur.s++; draw(); return true; }
+  if (cur.t>=T) return false;
+  if (cur.t+1>=hist.length) stepTime();
+  cur.t++; cur.s=0; draw(); return true;
+}
+function prev(){
+  if (cur.s>0 && cur.t>0){ cur.s--; draw(); return true; }
+  if (cur.t===0) return false;
+  cur.t--; cur.s=3; draw(); return true;
+}
+window.demoSteps = { next:next, prev:prev, start:function(){ cur={t:0,s:3}; draw(); }, end:function(){ while(next()){} } };
+
+// ---- 描画 ----
+var cTop=document.getElementById('cTop'), cBot=document.getElementById('cBot');
+function fit(c){ var r=c.getBoundingClientRect(), d=window.devicePixelRatio||1; c.width=Math.round(r.width*d); c.height=Math.round(r.height*d); var g=c.getContext('2d'); g.setTransform(d,0,0,d,0,0); return {g:g,w:r.width,h:r.height}; }
+var css = getComputedStyle(document.documentElement);
+function col(n){ return css.getPropertyValue(n).trim(); }
+
+function drawTop(){
+  var o=fit(cTop), g=o.g, W=o.w, H=o.h, L=46, Rm=14, Tp=26, B=24;
+  var X=function(t){ return L+(W-L-Rm)*t/T; }, Y=function(x){ return Tp+(H-Tp-B)*(XMAX-x)/(XMAX-XMIN); };
+  g.clearRect(0,0,W,H);
+  g.strokeStyle=col('--line'); g.lineWidth=1; g.fillStyle=col('--mute'); g.font='11px sans-serif';
+  for (var x=-8;x<=8;x+=4){ g.beginPath(); g.moveTo(L,Y(x)); g.lineTo(W-Rm,Y(x)); g.stroke(); g.fillText(x,L-24,Y(x)+4); }
+  g.fillText('時刻',W-Rm-26,H-6); g.save(); g.translate(12,Tp+(H-Tp-B)/2); g.rotate(-Math.PI/2); g.fillText('状態 x',-16,0); g.restore();
+  var tt=cur.t;
+  // 粒子 (各時刻のリサンプリング後) を薄く
+  g.fillStyle='rgba(15,138,108,0.10)';
+  for (var t=0;t<=tt;t++){ var h=hist[t], xs=(t===tt&&cur.s<3)?h.pred:h.post, step=Math.max(1,Math.floor(xs.length/120));
+    for (var i=0;i<xs.length;i+=step){ g.fillRect(X(t)-1,Y(xs[i])-1,2,2); } }
+  // Kalman の帯
+  g.fillStyle='rgba(192,97,43,0.12)'; g.beginPath();
+  for (var t=0;t<=tt;t++){ var k=hist[t].kf; g.lineTo(X(t),Y(k.m+2*Math.sqrt(k.P))); }
+  for (var t=tt;t>=0;t--){ var k=hist[t].kf; g.lineTo(X(t),Y(k.m-2*Math.sqrt(k.P))); }
+  g.fill();
+  // 観測
+  g.fillStyle=col('--meas');
+  for (var t=1;t<=tt;t++){ if (t===tt && cur.s<1) break; var Z=hist[t].Z; for (var m=0;m<Z.length;m++){ g.beginPath(); g.arc(X(t),Y(Z[m]),1.8,0,7); g.fill(); } }
+  // 線
+  function line(f,c,wd,dash){ g.strokeStyle=c; g.lineWidth=wd; g.setLineDash(dash||[]); g.beginPath(); for (var t=0;t<=tt;t++){ var v=f(t); if(v===null) continue; g.lineTo(X(t),Y(v)); } g.stroke(); g.setLineDash([]); }
+  line(function(t){return truth(t);}, col('--truth'), 1.5, [4,3]);
+  line(function(t){ return (t===tt&&cur.s<3)?(t>0?hist[t-1].mean:hist[0].mean):hist[t].mean; }, col('--pf'), 2);
+  line(function(t){ return (t===tt&&cur.s<1)?hist[t].kf.mp:hist[t].kf.m; }, col('--kf'), 2);
+  g.strokeStyle='rgba(0,0,0,0.25)'; g.beginPath(); g.moveTo(X(tt),Tp); g.lineTo(X(tt),H-B); g.stroke();
+}
+
+function drawBot(){
+  var o=fit(cBot), g=o.g, W=o.w, H=o.h, L=150, Rm=20, Tp=12, B=22;
+  var X=function(x){ return L+(W-L-Rm)*(x-XMIN)/(XMAX-XMIN); };
+  g.clearRect(0,0,W,H);
+  var h=hist[cur.t], s=cur.s, rows=5, rh=(H-Tp-B)/rows;
+  var names=['前の時刻の事後分布 D(t−1)','遷移した粒子 D△ (事前分布)','観測と尤度 p(y | x)','尤度で重み付け D_w (事後分布)','リサンプリング D(t) (事後分布)'];
+  g.font='12px sans-serif';
+  for (var r=0;r<rows;r++){
+    var y0=Tp+r*rh, on=(cur.t>0)&&(r===s+1);
+    if (on){ g.fillStyle=col('--hl'); g.fillRect(0,y0,W,rh); }
+    g.fillStyle=on?col('--fg'):col('--mute'); g.fillText(names[r],10,y0+rh/2+4);
+    g.strokeStyle=col('--line'); g.beginPath(); g.moveTo(L,y0+rh-0.5); g.lineTo(W-Rm,y0+rh-0.5); g.stroke();
+  }
+  g.fillStyle=col('--mute'); g.font='11px sans-serif';
+  for (var x=-8;x<=8;x+=2) g.fillText(x,X(x)-6,H-6);
+  // 真の位置の縦線
+  var xt=truth(cur.t); g.strokeStyle='rgba(31,42,42,0.45)'; g.setLineDash([4,3]); g.beginPath(); g.moveTo(X(xt),Tp); g.lineTo(X(xt),H-B); g.stroke(); g.setLineDash([]);
+  if (cur.t===0){ g.fillStyle=col('--fg'); g.font='13px sans-serif'; g.fillText('時刻 0: 最初の画像で選んだ位置のまわりに粒子を置いた．▶ で進める',L,Tp+rh*0.5+4); dots(h.post,Tp+rh*0.5,null); return; }
+  function dots(xs,yc,w){ var N=xs.length, jit=rh*0.32;
+    var rr=mulberry32(12345);
+    for (var i=0;i<N;i++){ var y=yc+(rr()-0.5)*2*jit, rad=w?Math.max(0.6,Math.sqrt(w[i]*N)*2.2):1.6;
+      g.fillStyle=w?'rgba(15,138,108,0.55)':'rgba(15,138,108,0.45)'; g.beginPath(); g.arc(X(xs[i]),y,rad,0,7); g.fill(); } }
+  // 行 0: 前の事後
+  dots(h.prev,Tp+rh*0.5,null);
+  // 行 1: 遷移 (矢印を少し)
+  dots(h.pred,Tp+rh*1.5,null);
+  g.strokeStyle='rgba(15,138,108,0.25)';
+  for (var i=0;i<h.pred.length;i+=Math.max(1,Math.floor(h.pred.length/40))){ g.beginPath(); g.moveTo(X(h.prev[i]),Tp+rh*0.85); g.lineTo(X(h.pred[i]),Tp+rh*1.15); g.stroke(); }
+  // Kalman の予測分布
+  gauss(h.kf.mp,h.kf.Pp,Tp+rh*2-2,rh*0.9);
+  if (s>=1){
+    // 行 2: 観測と尤度
+    var yb=Tp+rh*3-4, mx=0, xs=[], ys=[];
+    for (var k=0;k<=400;k++){ var x=XMIN+(XMAX-XMIN)*k/400, v=likelihood(x,h.Z); xs.push(x); ys.push(v); if(v>mx) mx=v; }
+    g.strokeStyle=col('--like'); g.lineWidth=1.6; g.beginPath();
+    for (var k=0;k<xs.length;k++) g.lineTo(X(xs[k]), yb-(rh*0.8)*ys[k]/mx); g.stroke(); g.lineWidth=1;
+    g.fillStyle=col('--meas'); for (var m=0;m<h.Z.length;m++){ g.beginPath(); g.moveTo(X(h.Z[m]),yb+2); g.lineTo(X(h.Z[m])-4,yb+9); g.lineTo(X(h.Z[m])+4,yb+9); g.fill(); }
+    if (h.kf.z!==null){ g.strokeStyle=col('--kf'); g.lineWidth=2; g.beginPath(); g.arc(X(h.kf.z),yb+6,6,0,7); g.stroke(); g.lineWidth=1; }
+  }
+  if (s>=2){
+    // 行 3: 重み付き (s=2) / リサンプリング後 (s=3)
+    dots(h.pred,Tp+rh*3.5,h.w);
+    if (s===3){ dots(h.post,Tp+rh*4.5,null); gauss(h.kf.m,h.kf.P,Tp+rh*5-2,rh*0.9); }
+  }
+  var msg='時刻 '+cur.t+'　観測 '+h.Z.length+' 個';
+  if (s>=2) msg+='　有効標本数 '+h.ess.toFixed(0)+' / '+h.w.length;
+  if (s>=3) msg+='　残った異なる粒子 '+h.uniq;
+  document.getElementById('info').textContent=msg;
+  function gauss(m,v,yb,hh){ var sd=Math.sqrt(v); g.strokeStyle=col('--kf'); g.lineWidth=1.5; g.beginPath();
+    for (var k=0;k<=300;k++){ var x=XMIN+(XMAX-XMIN)*k/300, d=(x-m)/sd; g.lineTo(X(x),yb-hh*Math.exp(-0.5*d*d)); } g.stroke(); g.lineWidth=1; }
+}
+var stageEls=document.querySelectorAll('#stages span');
+function draw(){
+  drawTop(); drawBot();
+  stageEls.forEach(function(e,i){ e.classList.toggle('on', cur.t>0 && i===cur.s); });
+  if (window.embedCaption) window.embedCaption(cur.t===0?'時刻 0':'時刻 '+cur.t+': '+['確率遷移で動かす','観測から尤度を作る','尤度で重みを付ける','重みに比例して引き直す'][cur.s]);
+}
+// ---- 操作 ----
+function bind(id,key,fmt){ var i=document.getElementById('i'+id), o=document.getElementById('o'+id);
+  var f=function(){ P[key]=+i.value; if(o) o.textContent=fmt?fmt(+i.value):i.value; };
+  f(); i.addEventListener('input',function(){ f(); restart(); }); }
+function restart(){ var t=cur.t, s=cur.s; init(); while(cur.t<t||(cur.t===t&&cur.s<s)) { if(!next()) break; } draw(); }
+bind('N','N'); bind('Q','q',function(v){return v.toFixed(2);}); bind('L','lam',function(v){return v.toFixed(1);});
+document.getElementById('iR').addEventListener('change',function(e){ P.rs=e.target.value; restart(); });
+document.getElementById('bNext').onclick=function(){ stop(); next(); };
+document.getElementById('bPrev').onclick=function(){ stop(); prev(); };
+document.getElementById('bReset').onclick=function(){ stop(); init(); draw(); };
+document.getElementById('bSeed').onclick=function(){ stop(); seed=(seed*16807+11)%2147483647; init(); draw(); };
+var timer=null, bPlay=document.getElementById('bPlay');
+function stop(){ if(timer){ clearInterval(timer); timer=null; bPlay.textContent='再生'; } }
+bPlay.onclick=function(){ if(timer){ stop(); return; } bPlay.textContent='止める';
+  timer=setInterval(function(){ if(cur.s<3) cur.s=3; if(!next()) { stop(); return; } cur.s=3; draw(); },120); };
+if (!(window.parent && window.parent!==window)) addEventListener('keydown',function(e){ if(e.target.closest('input,select')) return;
+  if(e.key==='ArrowRight'||e.key===' '){ e.preventDefault(); stop(); next(); } else if(e.key==='ArrowLeft'){ e.preventDefault(); stop(); prev(); } });
+addEventListener('resize',draw);
+init(); draw();
+})();
+</script>
+<script>// ?bare: ?embed と同じ見た目で，スライドの頁送りに段を結び付けない (付録の頁．space はデモの外では頁を送る)
+if (new URLSearchParams(location.search).has('bare')) document.documentElement.classList.add('embed');</script>
+<script src="embed-steps.js"></script>
+</body>
+</html>
