@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>培養細胞の追跡 (セグメンテーションの結果を観測とするポンチ絵)</title>
+<title>培養細胞の追跡 (1 段目: 核の追跡)</title>
 <style>
   html, body { margin:0; background:#fff; font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif; }
   #wrap { width:100%; max-width:560px; margin:0 auto; }
@@ -26,15 +26,16 @@
    セグメンテーションの誤りを予定どおりに起こす: 欠落 (対象が検出されない)，結合 (隣の領域と 1 つになる)，分裂 (対象が 2 つに分かれる)．
    比べる追跡:
      素朴な対応付け: 前フレームで選んだ領域と最も重なる領域を選ぶ (重ならなければ重心が最も近い領域)．
-     CONDENSATION: 状態 = 楕円 (中心 c，速度 g，半径 a, b，傾き θ)．状態遷移は等速度＋拡散．
-       尤度 = 楕円の内側の点がどれだけ前景 (どのラベルでもよい) に含まれるか (被覆) と，外側の輪の点が前景でないこと．ラベルの番号は使わない．
+     CONDENSATION (2026-12-21 から 1 段目: 核の追跡): 状態 = 核の中心 c と速度 g．状態遷移は等速度＋拡散．
+       尤度 = 核のセグメンテーションの領域の重心 (検出した核) までの距離 (Gauss，σ = 7)．ラベルの番号は使わない．
+     セグメンテーションは細胞と核の 2 つ (表示は細胞を淡く，核を明るく)．素朴な対応付けも核の領域で行う．
    URL: ?embed&mode=raw (左に模擬の位相差顕微鏡画像，右にセグメンテーションの結果．&only で顕微鏡像だけ)，?still&step=k (12 模擬の顕微鏡像 / 13 顕微鏡像とセグメンテーションの結果 (上下)，1 前処理の結果 / 2 タイムラプス / 3 誤りの 4 例 / 4 状態 / 5 尤度 / 6 比較 (上下) / 7 時系列 / 8 不規則な形状 / 9 形状の力学 / 10 真の分裂 / 11 2 つ目の対象 (接触と真の分裂) の粒子)，?scene=n (既定 2)，?div=t (2 つ目の対象の分裂の時刻，既定 40)，?embed&mode=track&tt=k&hold (フレーム k で止める)，?embed&mode=track，?embed (頁送り)． */
 (function(){
 'use strict';
 var S=Story, qp=S.qp, g=S.setupCanvas();
 var W=420, H=420, T=60, K=12, N=+(qp.get('n')||300);
 var EV={miss:[14,15,41], merge:[28,29,30,31], split:[45,46,47]}, DIV={t:+(qp.get('div')||40), r:4}, CONTACT=[18,28];
-var T2C=[355,355];   // 2 つ目の対象の位置 (ほとんど動かない)
+var T2C=[368,372];   // 2 つ目の対象の位置 (ほとんど動かない)
 function T2(t){ return [T2C[0]+3*Math.sin(t/7), T2C[1]+3*Math.cos(t/9)]; }
 function inEv(k,t){ return EV[k].indexOf(t)>=0; }
 // ---- 物体の運動と形状 (2026-12-09 に専門家の指摘で作り直した) ----
@@ -114,6 +115,11 @@ function shape(k,t){ var o=OBJ[k], c=o.path[t], g=RHO*Math.max(0.9,Math.min(1.1,
       return r; }}; }
 function inside(s,x,y,scale){ var dx=x-s.c[0], dy=y-s.c[1], ct=Math.cos(s.th), st=Math.sin(s.th), u=dx*ct+dy*st, v=-dx*st+dy*ct;
   var phi=Math.atan2(v/s.b,u/s.a), r=Math.sqrt(u*u/(s.a*s.a)+v*v/(s.b*s.b)); return r<=(scale||1)*s.w(phi); }
+// ---- 核 (2026-12-21: 1 段目は核を追う) ----
+// 核の中心は本体の中ほど (原画像の描き方と同じ)．分裂の前後 (浮き上がり) は核の膜が崩れて見えにくく，核のセグメンテーションで検出されない．
+var RN=+(qp.get('rn')||8.5);
+function nucC(k,t){ var s=shape(k,t), ct=Math.cos(s.th), st=Math.sin(s.th); return [s.c[0]+s.bo*s.a*ct, s.c[1]+s.bo*s.a*st]; }
+function nucVis(k,t){ return shape(k,t).lift<0.75; }
 // ---- セグメンテーションの結果 (ラベルの画像) ----
 // 画素の持ち主: 形の中にある細胞のうち，正規化した距離 q (中心 0，輪郭 1) が最も小さい細胞．接した細胞の境界はほぼ直線になり，重なりはない
 var owns={};
@@ -145,11 +151,26 @@ function seg(t){ if (segs[t]) return segs[t];
   // 色はフレームごとに独立 (ラベルの番号に意味はない)
   var cols=[null]; for (var i=1;i<next+2;i++){ var h=Math.floor(360*rr.u()); cols.push('hsl('+h+',65%,58%)'); }
   return (segs[t]={L:L, n:next, cols:cols}); }
-function fg(t,x,y){ x=Math.round(x); y=Math.round(y); if (x<0||y<0||x>=W||y>=H) return 0; return seg(t).L[y*W+x]>0?1:0; }
-function regions(t){ var sg=seg(t), R={}; for (var i=0;i<W*H;i++){ var l=sg.L[i]; if (!l) continue; var r=R[l]||(R[l]={n:0,sx:0,sy:0,px:[]}); r.n++; r.sx+=i%W; r.sy+=(i/W)|0; r.px.push(i); }
+// 核のセグメンテーション: 核の円をラベルにする (番号はフレームごとに独立)．誤り: 対象 1 の欠落 (EV.miss) と核が 2 つに割れる (EV.split)，
+// ほかの核もまれに欠落．接着した細胞でも核は離れているので，核のラベルは結合しない (細胞のラベルの結合 EV.merge は核には起きない)．
+var nsegs={};
+function nseg(t){ if (nsegs[t]) return nsegs[t];
+  var om=ownerMap(t), L=new Int16Array(W*H), rr=S.rng(900+t), next=1;
+  for (var k=0;k<OBJ.length;k++){ if (!alive(k,t)||!nucVis(k,t)) continue;
+    if (k===0 && inEv('miss',t)) continue;
+    if (k>0 && k!==DIV.k && rr.u()<0.03) continue;
+    var c=nucC(k,t), r=RN*(0.92+0.14*rr.u()), id=next++, id2=null, s0=null;
+    if (k===0 && inEv('split',t)){ id2=next++; s0=shape(0,t); }
+    for (var y=Math.floor(c[1]-r);y<=Math.ceil(c[1]+r);y++) for (var x=Math.floor(c[0]-r);x<=Math.ceil(c[0]+r);x++){
+      if (x<0||y<0||x>=W||y>=H) continue; var i=y*W+x; if (om.own[i]!==k) continue; var dx=x-c[0], dy=y-c[1]; if (dx*dx+dy*dy>r*r) continue;
+      if (id2){ var u=dx*Math.cos(s0.th)+dy*Math.sin(s0.th); if (Math.abs(u)<1.5) continue; L[i]=u>0?id2:id; } else L[i]=id; } }
+  var cols=[null]; for (var i=1;i<next+2;i++){ var h=Math.floor(360*rr.u()); cols.push('hsl('+h+',90%,62%)'); }
+  return (nsegs[t]={L:L, n:next, cols:cols}); }
+function fg(t,x,y){ x=Math.round(x); y=Math.round(y); if (x<0||y<0||x>=W||y>=H) return 0; return nseg(t).L[y*W+x]>0?1:0; }   // 尤度は核の前景を使う
+function regions(t){ var sg=nseg(t), R={}; for (var i=0;i<W*H;i++){ var l=sg.L[i]; if (!l) continue; var r=R[l]||(R[l]={n:0,sx:0,sy:0,px:[]}); r.n++; r.sx+=i%W; r.sy+=(i/W)|0; r.px.push(i); }
   Object.keys(R).forEach(function(l){ var r=R[l]; r.c=[r.sx/r.n, r.sy/r.n]; }); return R; }
 // ---- 素朴な対応付け ----
-function runNaive(k){ var out=[], R=regions(0), best=null, bd=1e9; Object.keys(R).forEach(function(l){ var d=Math.hypot(R[l].c[0]-OBJ[k].path[0][0],R[l].c[1]-OBJ[k].path[0][1]); if (d<bd){ bd=d; best=l; } });
+function runNaive(k){ var out=[], R=regions(0), best=null, bd=1e9; Object.keys(R).forEach(function(l){ var d=Math.hypot(R[l].c[0]-nucC(k,0)[0],R[l].c[1]-nucC(k,0)[1]); if (d<bd){ bd=d; best=l; } });
   out.push({px:new Set(R[best].px), c:R[best].c});
   for (var t=1;t<=T;t++){ var Rt=regions(t), prev=out[t-1], bl=null, bo=0;
     Object.keys(Rt).forEach(function(l){ var o=0; Rt[l].px.forEach(function(i){ if (prev.px.has(i)) o++; }); if (o>bo){ bo=o; bl=l; } });
@@ -159,39 +180,45 @@ function runNaive(k){ var out=[], R=regions(0), best=null, bd=1e9; Object.keys(R
 var naive=runNaive(0);
 // ---- CONDENSATION ----
 var C0=+(qp.get('c0')||1e-2), SG=+(qp.get('sg')||2.5), IN=[[0,0]], RING=[]; [0.35,0.7,0.95].forEach(function(r,j){ for (var q=0;q<8;q++){ var a=2*Math.PI*(q+0.5*j)/8; IN.push([r*Math.cos(a),r*Math.sin(a)]); } });
-for (var q=0;q<16;q++){ var a=2*Math.PI*q/16; RING.push([1.4*Math.cos(a),1.4*Math.sin(a)]); }
+for (var q=0;q<16;q++){ var a=2*Math.PI*q/16; RING.push([1.7*Math.cos(a),1.7*Math.sin(a)]); }
 function pts(p,list){ var ct=Math.cos(p.th), st=Math.sin(p.th); return list.map(function(u){ var x=u[0]*p.a, y=u[1]*p.b; return [p.cx+x*ct-y*st, p.cy+x*st+y*ct]; }); }
-function loglik(p,t){ var ins=pts(p,IN), ring=pts(p,RING), ci=0, co=0;
-  ins.forEach(function(q){ ci+=fg(t,q[0],q[1]); }); ring.forEach(function(q){ co+=fg(t,q[0],q[1]); });
-  var cov=ci/ins.length, out=co/ring.length, f=Math.pow((0.05+cov)/1.05,8)*Math.pow((1.05-out)/1.05,3);
-  return Math.log(C0+f); }   // C0: 対象が検出されないとき (欠落) の下限．全粒子が前景を外れても重みが 0 にならず予測が残る
-function runPF(k,seed){ var out=[], R=S.rng(seed), s=shape(k,0), ps=[];
-  for (var i=0;i<N;i++) ps.push({cx:s.c[0]+3*R.n(), cy:s.c[1]+3*R.n(), gx:4*R.n(), gy:4*R.n(), a:s.a*(1+0.1*R.n()), b:s.b*(1+0.1*R.n()), th:s.th+0.1*R.n()});
+// 尤度 (2026-12-21): 核のセグメンテーションの領域の重心 d_j (検出した核) と粒子の核の位置の距離．ラベルの番号は使わない．
+// C0: 対象の核が検出されないとき (欠落) の下限．全粒子が検出から外れても重みが 0 にならず予測が残る
+var SD=+(qp.get('sd')||7), SX=+(qp.get('sx')||3), cents={};
+function centroids(t){ if (cents[t]) return cents[t]; var R=regions(t); return (cents[t]=Object.keys(R).map(function(l){ return R[l].c; })); }
+function loglik(p,t){ var D=centroids(t), sm=0; D.forEach(function(d){ var dx=p.cx-d[0], dy=p.cy-d[1]; sm+=Math.exp(-(dx*dx+dy*dy)/(2*SD*SD)); }); return Math.log(C0+sm); }
+function runPF(k,seed){ var out=[], R=S.rng(seed), c0=nucC(k,0), ps=[];   // 状態 = 核の中心 c と速度 g (核は丸く大きさが全て同じなので形は持たない)
+  var c1=nucC(k,1), g0=[c1[0]-c0[0], c1[1]-c0[1]];   // 速度は初めの 2 フレームの核の位置の差で初期化
+  for (var i=0;i<N;i++) ps.push({cx:c0[0]+3*R.n(), cy:c0[1]+3*R.n(), gx:g0[0]+1.5*R.n(), gy:g0[1]+1.5*R.n(), a:RN, b:RN, th:0});
   out.push({post:ps});
   for (var t=1;t<=T;t++){ var h=out[t-1];
     h.prior=h.post.map(function(p){ var gx=p.gx+SG*R.n(), gy=p.gy+SG*R.n();
-      return {cx:p.cx+gx+5*R.n(), cy:p.cy+gy+5*R.n(), gx:gx, gy:gy, a:Math.max(8,p.a*Math.exp(0.06*R.n())), b:Math.max(6,p.b*Math.exp(0.06*R.n())), th:p.th+0.08*R.n()}; });
+      return {cx:p.cx+gx+SX*R.n(), cy:p.cy+gy+SX*R.n(), gx:gx, gy:gy, a:RN, b:RN, th:0}; });
     var lw=h.prior.map(function(p){ return loglik(p,t); }), mx=Math.max.apply(null,lw);
     h.w=S.normalize(lw.map(function(v){ return Math.exp(v-mx); }));
     var idx=S.resample(h.w,N,R.u), post=idx.map(function(j){ var q=h.prior[j]; return {cx:q.cx,cy:q.cy,gx:q.gx,gy:q.gy,a:q.a,b:q.b,th:q.th}; });
-    var m={cx:0,cy:0,a:0,b:0,th:0}; post.forEach(function(p){ m.cx+=p.cx/N; m.cy+=p.cy/N; m.a+=p.a/N; m.b+=p.b/N; m.th+=p.th/N; });
+    var m={cx:0,cy:0,a:RN,b:RN,th:0}; post.forEach(function(p){ m.cx+=p.cx/N; m.cy+=p.cy/N; });
     out.push({post:post, mean:m, ess:S.ess(h.w)}); }
-  out[0].mean={cx:s.c[0],cy:s.c[1],a:s.a,b:s.b,th:s.th}; return out; }
+  out[0].mean={cx:c0[0],cy:c0[1],a:RN,b:RN,th:0}; return out; }
 var PF=runPF(0,77);
 // ---- 2 つ目の対象: 途中で分裂する細胞 (DIV.k)．分裂の後は 2 つの娘細胞のどちらに近いかで測る ----
-function truth2(t){ return t<=DIV.t ? [OBJ[DIV.k].path[t]] : [OBJ[DIV.d[0]].path[t], OBJ[DIV.d[1]].path[t]]; }
+function truth2(t){ return t<=DIV.t ? [nucC(DIV.k,t)] : [nucC(DIV.d[0],t), nucC(DIV.d[1],t)]; }
 var naive2=runNaive(DIV.k), PF2=runPF(DIV.k,78);
 function nearest(c,t){ var tr=truth2(t), m=1e9; tr.forEach(function(q){ m=Math.min(m,Math.hypot(c[0]-q[0],c[1]-q[1])); }); return m; }
 function errN2(t){ return nearest(naive2[t].c,t); }
 function errP2(t){ var m=PF2[t].mean; return nearest([m.cx,m.cy],t); }
 function split2(t){ if (t<=DIV.t) return null; var tr=truth2(t), a=0; PF2[t].post.forEach(function(p){ var da=Math.hypot(p.cx-tr[0][0],p.cy-tr[0][1]), db=Math.hypot(p.cx-tr[1][0],p.cy-tr[1][1]); if (da<db) a++; }); return a/N; }
-function errN(t){ var c=OBJ[0].path[t]; return Math.hypot(naive[t].c[0]-c[0],naive[t].c[1]-c[1]); }
-function errP(t){ var c=OBJ[0].path[t], m=PF[t].mean; return Math.hypot(m.cx-c[0],m.cy-c[1]); }
+function errN(t){ var c=nucC(0,t); return Math.hypot(naive[t].c[0]-c[0],naive[t].c[1]-c[1]); }
+function errP(t){ var c=nucC(0,t), m=PF[t].mean; return Math.hypot(m.cx-c[0],m.cy-c[1]); }
 // ---- 描画 ----
 var off=document.createElement('canvas'); off.width=W; off.height=H;
 function segImage(t){ var sg=seg(t), og=off.getContext('2d'), id=og.createImageData(W,H), D=id.data, tmp=document.createElement('canvas').getContext('2d');
   var rgb=sg.cols.map(function(c){ if (!c) return [18,20,28]; tmp.fillStyle=c; var hx=tmp.fillStyle; return [parseInt(hx.slice(1,3),16),parseInt(hx.slice(3,5),16),parseInt(hx.slice(5,7),16)]; });
-  for (var i=0;i<W*H;i++){ var c=rgb[sg.L[i]]||rgb[0]; D[4*i]=c[0]; D[4*i+1]=c[1]; D[4*i+2]=c[2]; D[4*i+3]=255; } og.putImageData(id,0,0); return off; }
+  var ns=nseg(t), nrgb=ns.cols.map(function(c){ if (!c) return null; tmp.fillStyle=c; var hx=tmp.fillStyle; return [parseInt(hx.slice(1,3),16),parseInt(hx.slice(3,5),16),parseInt(hx.slice(5,7),16)]; });
+  for (var i=0;i<W*H;i++){ var c=rgb[sg.L[i]]||rgb[0], b=rgb[0];   // 細胞のラベルは淡く，核のラベルは明るく重ねる
+    if (sg.L[i]) c=[0.45*c[0]+0.55*b[0],0.45*c[1]+0.55*b[1],0.45*c[2]+0.55*b[2]];
+    if (ns.L[i]) c=nrgb[ns.L[i]];
+    D[4*i]=c[0]; D[4*i+1]=c[1]; D[4*i+2]=c[2]; D[4*i+3]=255; } og.putImageData(id,0,0); return off; }
 // ---- 模擬の顕微鏡像 (セグメンテーションの前．微分干渉像に似せた灰色の像．2026-12-09) ----
 // 細胞の厚みの地図 h を作り，斜めの方向の差分で陰影を付ける (微分干渉像は厚みの勾配が明暗になる)．本体は厚く，突起は薄い．核は盛り上がる．
 // 分裂の前に丸くなる細胞は厚く明るい．接した細胞は厚い方をとる．セグメンテーションの誤りはここには無い (誤りはセグメンテーションの側で起きる)．
@@ -202,7 +229,6 @@ function tex(k,u,v){ var i=Math.floor(u/2.5), j=Math.floor(v/2.5), fx=u/2.5-i, f
 var RAWBG=150, LAM=+(qp.get('lam')||0.05), raws={}, rawOff=document.createElement('canvas'); rawOff.width=W; rawOff.height=H;
 // 位相差顕微鏡に似せた像 (2026-12-09 に専門家の指摘で作り替えた): 細胞は背景より少し暗く，輪郭の外に明るいハロ，内側に暗い縁．
 // 核は立体的にせず平らな円 (大きさは全ての細胞で同じ) に核小体の点．接着した細胞の境界は明るい細い線．丸くなった細胞は明るく，ハロが強い．
-var RN=+(qp.get('rn')||8.5);
 function boxBlur(A,rad){ var B=new Float32Array(W*H), C=new Float32Array(W*H), n=2*rad+1;
   for (var y=0;y<H;y++){ var acc=0; for (var x=-rad;x<=rad;x++) acc+=A[y*W+Math.max(0,Math.min(W-1,x))];
     for (var x=0;x<W;x++){ B[y*W+x]=acc/n; acc+=A[y*W+Math.min(W-1,x+rad+1)]-A[y*W+Math.max(0,x-rad)]; } }
@@ -218,11 +244,11 @@ function rawImg(t){ if (raws[t]) return raws[t];
   for (var i=0;i<W*H;i++){ var k=om.own[i]; if (k<0) continue; var f=info[k], s=f.s, x=i%W, y=(i/W)|0, q=om.Q[i];
     var dx=x-s.c[0], dy=y-s.c[1], u=dx*f.ct+dy*f.st, v=-dx*f.st+dy*f.ct, ub=u/s.a-s.bo, rb=Math.sqrt(ub*ub+v*v/(s.b*s.b))/s.bf;
     var dn=Math.hypot(x-f.nc[0],y-f.nc[1]), th=s.lam*(1-Math.pow(q,6))+0.18*(1-q*q)*(s.lam>0.1?1.6:1);   // 細胞質 (葉状仮足は薄い)
-    if (dn<RN) th+=0.9*Math.sqrt(1-(dn/RN)*(dn/RN));                     // 核: 丸く，大きさは全て同じ
+    if (dn<RN) th+=0.9*(1-0.85*s.lift)*Math.sqrt(1-(dn/RN)*(dn/RN));   // 核: 丸く，大きさは全て同じ (浮き上がりの間は核の膜が崩れて淡い)
     th+=s.lift*1.4*Math.sqrt(Math.max(0,1-q*q));
     M[i]=1; Th[i]=th;
     if (dn<RN) Nu[i]=1;
-    f.nn.forEach(function(p){ if (Math.hypot(x-p[0],y-p[1])<1.3) Nu[i]=2; });
+    if (s.lift<0.5) f.nn.forEach(function(p){ if (Math.hypot(x-p[0],y-p[1])<1.3) Nu[i]=2; });
     if (x<W-1 && om.own[i+1]>=0 && om.own[i+1]!==k) J[i]=1; if (y<H-1 && om.own[i+W]>=0 && om.own[i+W]!==k) J[i]=1; }
   var Bt=boxBlur(boxBlur(Th,2),2), Bm=boxBlur(M,1), R=S.rng(7000+t), V=new Float32Array(W*H);
   for (var i=0;i<W*H;i++){ var x=i%W, y=(i/W)|0, k=om.own[i], d=Bt[i]-Th[i];
@@ -251,7 +277,7 @@ function trueOutline(v,t,k,col){ if (k==null) k=0; if (k===DIV.k && t>DIV.t){ DI
   for (var q=0;q<=72;q++){ var phi=2*Math.PI*q/72, r=s.w(phi), u=s.a*r*Math.cos(phi), w=s.b*r*Math.sin(phi), a=X(v,s.c[0]+u*ct-w*st,s.c[1]+u*st+w*ct); g.lineTo(a[0],a[1]); } g.stroke(); g.restore(); }
 function naiveDraw(v,t,data,rgb){ var n=(data||naive)[t]; rgb=rgb||'255,140,40'; S.clip(g,v,function(){ g.fillStyle='rgba('+rgb+',0.55)'; n.px.forEach(function(i){ var a=X(v,i%W,(i/W)|0); g.fillRect(a[0],a[1],v.s,v.s); });
   var a=X(v,n.c[0],n.c[1]); g.fillStyle='rgb('+rgb+')'; g.strokeStyle='#fff'; g.lineWidth=1.5; g.beginPath(); g.arc(a[0],a[1],5,0,7); g.fill(); g.stroke(); }); }
-function pfDraw(v,t,cloud,data,col,cloudCol){ var F=data||PF; col=col||'#2bd38f'; S.clip(g,v,function(){ if (cloud!==false) F[t].post.forEach(function(p,i){ if (i%3===0) ellipse(v,p,cloudCol||'rgba(255,255,255,0.12)',1); });
+function pfDraw(v,t,cloud,data,col,cloudCol){ var F=data||PF; col=col||'#2bd38f'; S.clip(g,v,function(){ if (cloud!==false) F[t].post.forEach(function(p,i){ if (i%2===0){ var a=X(v,p.cx,p.cy); g.fillStyle=cloudCol||'rgba(255,255,255,0.35)'; g.fillRect(a[0]-1.2,a[1]-1.2,2.4,2.4); } });
   ellipse(v,F[t].mean,col,3); var a=X(v,F[t].mean.cx,F[t].mean.cy); g.fillStyle=col; g.beginPath(); g.arc(a[0],a[1],4,0,7); g.fill(); }); }
 var COL2='#ff5ad2', RGB2='170,110,255';   // 2 つ目の対象: 真の輪郭と CONDENSATION の色，素朴な対応付けの色
 function evName(t){ return inEv('miss',t)?'欠落':inEv('merge',t)?'結合':inEv('split',t)?'分裂':''; }
@@ -268,32 +294,32 @@ function plotErr(box,tmax,second){ g.strokeStyle='#ccc'; g.lineWidth=1; g.stroke
 function draw(step){
   S.resize(g,560,470); var t=T0;
   switch(step){
-  case 1: { drawSeg(FULL,t); S.caption(g,'前処理: セグメンテーションの結果 (フレーム '+t+')'); S.clip(g,FULL,function(){ trueOutline(FULL,t); });
+  case 1: { drawSeg(FULL,t); S.caption(g,'前処理: 細胞と核のセグメンテーション (フレーム '+t+')'); S.clip(g,FULL,function(){ trueOutline(FULL,t); });
     var c=X(FULL,OBJ[0].path[t][0],OBJ[0].path[t][1]); S.arrow(g,c[0]+70,c[1]-55,c[0]+28,c[1]-20,'#ffe650'); S.tag(g,'追跡の対象',c[0]+45,c[1]-60,'#222',13);
     S.legend(g,[{kind:'line',col:'#ffe650',label:'対象 (真の輪郭)'}],440,60);
-    g.fillStyle='#444'; g.font='13px sans-serif'; ['色 = ラベル','(フレームごとに','  独立に付く)'].forEach(function(s,i){ g.fillText(s,440,110+20*i); }); break; }
+    g.fillStyle='#444'; g.font='13px sans-serif'; ['淡い色: 細胞','明るい色: 核','','ラベルは','フレームごとに','独立に付く'].forEach(function(s,i){ g.fillText(s,440,110+20*i); }); break; }
   case 2: { drawSeg(FULL,t+1); S.caption(g,'タイムラプス: フレーム '+t+' → '+(t+1));
     S.clip(g,FULL,function(){ for (var k=0;k<OBJ.length;k++){ if (!alive(k,t)||!alive(k,t+1)) continue; var a=X(FULL,OBJ[k].path[t][0],OBJ[k].path[t][1]), b=X(FULL,OBJ[k].path[t+1][0],OBJ[k].path[t+1][1]);
       var s=shape(k,t); ellipse(FULL,{cx:s.c[0],cy:s.c[1],a:s.a,b:s.b,th:s.th},'rgba(255,255,255,0.6)',1.2,[4,3]); S.arrow(g,a[0],a[1],b[0],b[1],k===0?'#ffe650':'rgba(255,255,255,0.85)',k===0?2.5:1.4); } });
     S.legend(g,[{kind:'line',col:'rgba(160,160,160,1)',label:'前のフレーム'},{kind:'line',col:'#ffe650',label:'対象の移動'}],440,60);
     g.fillStyle='#444'; g.font='13px sans-serif'; ['変位が大きく，','前の領域と','重ならないことも'].forEach(function(s,i){ g.fillText(s,440,120+20*i); }); break; }
-  case 3: { var ex=[[12,'正常'],[14,'欠落'],[29,'結合'],[46,'分裂']];
+  case 3: { var ex=[[12,'正常'],[14,'核の欠落'],[29,'細胞は結合，核は 2 つ'],[46,'核が 2 つに割れる']];
     ex.forEach(function(e,i){ var v={x:(i%2)*282,y:(i>>1)*237,w:278,h:233,cx:OBJ[0].path[e[0]][0],cy:OBJ[0].path[e[0]][1],s:2.0};
       drawSeg(v,e[0]); S.clip(g,v,function(){ trueOutline(v,e[0]); }); S.tag(g,e[1]+' (フレーム '+e[0]+')',v.x+8,v.y+20,'#222',13); }); break; }
-  case 4: { var v=zoomAt(t,2.6); drawSeg(v,t); S.caption(g,'状態: 楕円の中心・速度・半径・傾き');
+  case 4: { var v=zoomAt(t,2.6); drawSeg(v,t); S.caption(g,'状態: 核の中心と速度');
     var p=PF[t].mean, vel=PF[t].post.reduce(function(s,q){ return [s[0]+q.gx/N,s[1]+q.gy/N]; },[0,0]);
-    S.clip(g,v,function(){ ellipse(v,p,'#2bd38f',3); var a=X(v,p.cx,p.cy); g.fillStyle='#2bd38f'; g.beginPath(); g.arc(a[0],a[1],4,0,7); g.fill();
+    S.clip(g,v,function(){ trueOutline(v,t); PF[t].post.forEach(function(q,i){ if (i%2) return; var a=X(v,q.cx,q.cy); g.fillStyle='rgba(255,255,255,0.45)'; g.fillRect(a[0]-1.5,a[1]-1.5,3,3); });
+      var a=X(v,p.cx,p.cy); S.circle(g,a[0],a[1],RN*v.s,'#2bd38f',2.5); g.fillStyle='#2bd38f'; g.beginPath(); g.arc(a[0],a[1],4,0,7); g.fill();
       S.arrow(g,a[0],a[1],a[0]+vel[0]*v.s*1.5,a[1]+vel[1]*v.s*1.5,'#ffe650',2.5);
-      var ct=Math.cos(p.th), st=Math.sin(p.th); g.strokeStyle='rgba(255,255,255,0.9)'; g.lineWidth=1.4; g.setLineDash([3,3]);
-      g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(a[0]+p.a*v.s*ct,a[1]+p.a*v.s*st); g.moveTo(a[0],a[1]); g.lineTo(a[0]-p.b*v.s*st,a[1]+p.b*v.s*ct); g.stroke(); g.setLineDash([]);
-      S.mtext(g,'a',a[0]+p.a*v.s*ct*0.6+4,a[1]+p.a*v.s*st*0.6-6,16,'#fff'); S.mtext(g,'b',a[0]-p.b*v.s*st*0.6+6,a[1]+p.b*v.s*ct*0.6,16,'#fff');
-      S.mtext(g,'c',a[0]-16,a[1]+16,16,'#2bd38f'); S.mtext(g,'g',a[0]+vel[0]*v.s*1.5+6,a[1]+vel[1]*v.s*1.5,16,'#ffe650'); });
-    S.legend(g,[{kind:'line',col:'#2bd38f',label:'粒子 (楕円)'},{kind:'line',col:'#ffe650',label:'速度 (1.5 倍)'}],440,60); break; }
-  case 5: { var v=zoomAt(t,2.6), p=PF[t].mean; drawSeg(v,t); S.caption(g,'重みの計算: 前景による被覆');
-    S.clip(g,v,function(){ ellipse(v,p,'rgba(43,211,143,0.9)',2); pts(p,IN).forEach(function(q){ var a=X(v,q[0],q[1]), f=fg(t,q[0],q[1]); S.dot(g,a[0],a[1],5,f?'255,255,255':'60,60,60',0.95); });
-      pts(p,RING).forEach(function(q){ var a=X(v,q[0],q[1]), f=fg(t,q[0],q[1]); g.strokeStyle=f?'#ff5060':'rgba(255,255,255,0.8)'; g.lineWidth=2; g.beginPath(); g.arc(a[0],a[1],5,0,7); g.stroke(); }); });
-    S.legend(g,[{kind:'o',rgb:'150,150,150',a:0.95,col:'#999',label:'内側の点 (白: 前景)'},{kind:'ring',col:'#ff5060',label:'外側の点 (前景)'}],440,60);
-    g.fillStyle='#444'; g.font='13px sans-serif'; ['内側: 前景なら 1','外側: 前景なら罰','ラベルの番号は','使わない'].forEach(function(s,i){ g.fillText(s,440,120+20*i); }); break; }
+      S.mtext(g,'c',a[0]-18,a[1]+18,16,'#2bd38f'); S.mtext(g,'g',a[0]+vel[0]*v.s*1.5+6,a[1]+vel[1]*v.s*1.5,16,'#ffe650'); });
+    S.legend(g,[{kind:'line',col:'#2bd38f',label:'核 (平均)'},{kind:'o',rgb:'200,200,200',a:0.8,col:'#ccc',label:'粒子'},{kind:'line',col:'#ffe650',label:'速度 (1.5 倍)'}],440,60);
+    g.fillStyle='#444'; g.font='13px sans-serif'; ['核は丸く','大きさが全て','同じなので，','形は状態に','含めない'].forEach(function(s2,i){ g.fillText(s2,440,150+20*i); }); break; }
+  case 5: { var v=zoomAt(t,2.6), p=PF[t].mean, D=centroids(t); drawSeg(v,t); S.caption(g,'重みの計算: 検出した核までの距離');
+    S.clip(g,v,function(){ PF[t-1].prior.forEach(function(q,i){ if (i%2) return; var a=X(v,q.cx,q.cy), dd=1e9; D.forEach(function(d){ dd=Math.min(dd,Math.hypot(q.cx-d[0],q.cy-d[1])); }); var w=Math.exp(-dd*dd/(2*SD*SD));
+        S.dot(g,a[0],a[1],1.5+4*w,w>0.3?'43,211,143':'160,160,160',0.55); });
+      D.forEach(function(d){ var a=X(v,d[0],d[1]); S.circle(g,a[0],a[1],SD*v.s,'rgba(255,255,255,0.85)',1.4,[4,3]); S.circle(g,a[0],a[1],2*SD*v.s,'rgba(255,255,255,0.5)',1.2,[2,4]); S.cross(g,a[0],a[1],7,'#fff',3); }); });
+    S.legend(g,[{kind:'x',col:'#888',label:'検出した核'},{kind:'ring',col:'#aaa',label:'σ = '+SD+', 2σ'},{kind:'o',rgb:'43,211,143',a:0.8,col:'#2bd38f',label:'粒子 (大: 重い)'}],440,60);
+    g.fillStyle='#444'; g.font='13px sans-serif'; ['近くに核が','あるほど重い','','ラベルの番号は','使わない','','核が無いと','どの粒子も','同じ重み (下限)'].forEach(function(s2,i){ g.fillText(s2,440,150+20*i); }); break; }
   case 6: { S.resize(g,560,640); var tc=+(qp.get('tc')||24);
     [0,1].forEach(function(i){ var c=OBJ[0].path[tc], v={x:0,y:i===0?0:328,w:560,h:312,cx:210,cy:210,s:0.74}; drawSeg(v,tc);
       S.clip(g,v,function(){ trueOutline(v,tc); }); if (i===0) naiveDraw(v,tc); else pfDraw(v,tc);
@@ -310,7 +336,7 @@ function draw(step){
     ts.forEach(function(tt,i){ var cc=ctr(tt), v={x:(i%2)*282,y:(i>>1)*237,w:278,h:233,cx:cc[0],cy:cc[1],s:1.7};
       drawSeg(v,tt); S.tag(g,['分裂の前','丸くなる','分裂','娘細胞'][i]+' (フレーム '+tt+')',v.x+8,v.y+20,'#222',13); }); break; }
   case 11: { // 2 つ目の対象 (難しい場面): 接触して 1 つのラベルになり，その後に真の分裂をする．CONDENSATION の粒子
-    var ts=[CONTACT[0]+5, DIV.t-1, DIV.t+2, DIV.t+10], lab=['接着 (1 つのラベル)','浮き上がって小さくなる','分裂: 粒子は接着した相手に','娘細胞は追われない'];
+    var ts=[CONTACT[0]+5, DIV.t-1, DIV.t+2, DIV.t+10], lab=['接着: 核は 2 つに分かれて見える','浮き上がり: 核が見えない','分裂: 粒子は接着した相手の核に','娘細胞は追われない'];
     function ctr2(tt){ var tr=truth2(tt); return tr.length===1?tr[0]:[(tr[0][0]+tr[1][0])/2,(tr[0][1]+tr[1][1])/2]; }
     ts.forEach(function(tt,i){ var cc=ctr2(tt), v={x:(i%2)*282,y:(i>>1)*237,w:278,h:233,cx:cc[0],cy:cc[1]-10,s:1.25};
       drawSeg(v,tt); S.clip(g,v,function(){ trueOutline(v,tt,DIV.k,'rgba(120,230,255,0.95)'); }); pfDraw(v,tt,true,PF2,COL2,'rgba(255,190,240,0.35)');
@@ -323,7 +349,7 @@ function draw(step){
     S.resize(g,560,640); var tc=+(qp.get('tc')||14);
     var cy0=Math.max(117,Math.min(H-117,OBJ[0].path[tc][1]));
     [0,1].forEach(function(i){ var v={x:0,y:i===0?0:328,w:560,h:312,cx:210,cy:cy0,s:560/420}; if (i===0) drawRaw(v,tc); else drawSeg(v,tc); S.clip(g,v,function(){ trueOutline(v,tc); });
-      S.tag(g,i===0?'位相差顕微鏡画像 (模擬)':'セグメンテーションの結果',v.x+10,v.y+22,'#222'); });
+      S.tag(g,i===0?'位相差顕微鏡画像 (模擬)':'細胞と核のセグメンテーション',v.x+10,v.y+22,'#222'); });
     S.tag(g,'フレーム '+tc+' ('+clock(tc)+')',400,330+290,'#333',13); break; }
   case 8: { // 不規則な形状: 細長い突起を少数の制御点では近似できない
     S.resize(g,560,470); g.fillStyle='#12141c'; g.fillRect(10,30,420,420); g.strokeStyle='#333'; g.lineWidth=2; g.strokeRect(10,30,420,420);
@@ -359,7 +385,7 @@ var mode=qp.get('mode');
 if (qp.has('still')){ draw(+(qp.get('step')||1)); return; }
 if (mode==='raw'){ var tr=+(qp.get('tt')||0), holdr=qp.has('hold'), two=!qp.has('only'); setInterval(function(){ S.resize(g,1050,700);
     if (two){ [0,1].forEach(function(i){ var v={x:i===0?0:530,y:44,w:520,h:520,cx:210,cy:210,s:520/420}; if (i===0) drawRaw(v,tr); else drawSeg(v,tr);
-      g.font='bold 22px sans-serif'; g.fillStyle='#333'; g.fillText(i===0?'位相差顕微鏡画像 (模擬)':'セグメンテーションの結果',v.x+4,30); }); }
+      g.font='bold 22px sans-serif'; g.fillStyle='#333'; g.fillText(i===0?'位相差顕微鏡画像 (模擬)':'細胞と核のセグメンテーション',v.x+4,30); }); }
     else { var v={x:175,y:10,w:700,h:680,cx:210,cy:210,s:680/420}; drawRaw(v,tr); }
     var ev=evName(tr); g.fillStyle='#333'; g.font='18px sans-serif'; if (two) g.fillText('フレーム '+tr+'　経過 '+clock(tr)+(ev?'　(セグメンテーションの誤り: '+ev+')':''),4,600);
     else { g.fillStyle='rgba(255,255,255,0.9)'; g.font='bold 22px sans-serif'; g.fillText(clock(tr),790,40); }

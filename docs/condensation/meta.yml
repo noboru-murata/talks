@@ -46,7 +46,10 @@ items:
   path: demo/seg.html
   label: 'デモ: 培養細胞の追跡'
 - kind: demo
+  path: demo/contour.html
+  label: 'デモ: 切り出した画像での輪郭の推定'
+- kind: demo
   path: demo/pf1d.html
   label: 'デモ: Kalman フィルタとの比較'
 id: condensation
-updated: 2026-12-10
+updated: 2026-12-21

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>2 段目: 核を中心に切り出した画像での輪郭の推定 (前から・後ろから・両方向)</title>
+<style>
+  html, body { margin:0; background:#fff; font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif; }
+  #wrap { width:100%; max-width:1050px; margin:0 auto; }
+  canvas { display:block; width:100%; height:auto; }
+  .bar { display:flex; gap:6px; align-items:center; padding:6px 4px; font-size:13px; color:#555; flex-wrap:wrap; }
+  .bar button, .bar a { font:inherit; padding:2px 9px; border:1px solid #ccc; background:#fff; border-radius:4px; cursor:pointer; color:#333; text-decoration:none; }
+  html.embed .bar, html.still .bar { display:none; }
+  html.embed body, html.still body { overflow:hidden; }
+  html.embed #wrap, html.still #wrap { max-width:none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv" width="1120" height="940"></canvas>
+<div class="bar"><button id="bPrev">◀</button><button id="bNext">▶</button><span id="lab"></span>
+<span style="flex:1"></span><a href="?">段を追う</a><a href="?mode=run">3 つを並べて動かす</a><a href="?mode=video">切り出した動画</a></div></div>
+<script src="story-lib.js"></script>
+<script>
+/* 2 段目のデモ (2026-12-21): 1 段目 (核の追跡) で得た核の位置を中心に，一定の大きさで切り出した位相差顕微鏡画像 (模擬) の系列から，
+   細胞の輪郭を CONDENSATION で推定する．D 字形の細胞の前の扇 (葉状仮足) は非常に薄く，その縁はときどき見えなくなる．
+   輪郭の表し方 (核から見た距離 r(θ)):
+     体の縁   r_B(θ) = ρ (1 + 0.10 cos δ − 0.12 cos 2δ)，δ = θ − φ
+     外の輪郭 r_O(θ) = r_B(θ) + e · exp(−((1 − cos δ)/w²)²)      (前の扇 = 葉状仮足．伸び e，向き φ，幅 w)
+   状態 x_t = (ρ, e, ė, φ, w)．遷移: ė ← ė + η，e ← e + ė + ε (伸びの等速度モデル)，ρ，φ，w はランダムウォーク．
+   観測: 核から放射状に 36 本の線を引き，線上で明るさが外へ向かって上がる所 (縁) を拾う．
+   尤度: 予測した体の縁と外の輪郭のそれぞれについて，近くに縁があれば大きい (log(1 + A Σ exp(−ν²/2σ²)))．縁が見えない線では平ら．
+   推定は 3 通り: 前から (フィルタ: y_1…y_t)，後ろから (逆向きのフィルタ: y_t…y_T)，両方向 (平滑化: y_1…y_T．前向きの粒子を後ろから重み直す FFBSm)．
+   URL: ?still&step=k (1 切り出した系列 / 2 輪郭の表し方 / 3 観測 / 4 前から (見える時刻) / 5 前から (見えない時刻) / 6 時間の向きの考え方 /
+        7 後ろから (見えない時刻) / 8 3 つを比べる / 9 推移)，?embed (頁送りで 1→9)，?embed&mode=run (3 つを並べて動かす)，?embed&mode=video (切り出した動画)．
+   ほかに t (見えない時刻の代表．既定 22)，n (粒子の数．既定 600)，seed． */
+(function(){
+'use strict';
+var S=Story, qp=S.qp, cv=document.getElementById('cv'), g=cv.getContext('2d');
+var B=140, C=70, T=40, RN=8.5, NR=36, NA=90, N=+(qp.get('n')||600), SEED=+(qp.get('seed')||3);
+var TK=+(qp.get('t')||22), TV=15, TF=25, TB=19;                     // 見えない時刻の代表と，見える時刻の代表
+var PHI0=-0.5;                                         // 進む向き (右上)
+var GAPS=[{t0:8,t1:10,c:0.65,hw:0.7},{t0:19,t1:25,c:0,hw:9},{t0:31,t1:33,c:-0.65,hw:0.7}];   // 前縁が見えない時刻と範囲 (向きからの角 c，半幅 hw)
+var COLF='#e8762c', COLB='#3b7dd8', COLS='#2bb38f', COLT='#ffd84a', RGBF='232,118,44', RGBB='59,125,216', RGBS='43,179,143';
+var KIND={f:{name:'前から (フィルタ)', col:COLF, rgb:RGBF, uses:'フレーム 0 … t'}, b:{name:'後ろから', col:COLB, rgb:RGBB, uses:'フレーム t … 39'}, s:{name:'両方向 (平滑化)', col:COLS, rgb:RGBS, uses:'全フレーム'}};
+
+// ---- 真の形 ----
+function truth(t){ return {rho:20+0.8*Math.sin(t/6), e:22+10*Math.sin(2*Math.PI*(t-17)/20)+1.5*Math.sin(2*Math.PI*t/7), v:0,
+  phi:PHI0+0.35*Math.sin(t/9), w:0.85+0.12*Math.sin(t/11+1)}; }
+function wrap(a){ while(a>Math.PI) a-=2*Math.PI; while(a<-Math.PI) a+=2*Math.PI; return a; }
+function rBody(th,s){ var d=th-s.phi; return s.rho*(1+0.10*Math.cos(d)-0.12*Math.cos(2*d)); }
+function lobe(th,s){ var u=(1-Math.cos(th-s.phi))/(s.w*s.w); return s.e*Math.exp(-u*u); }
+function rOut(th,s){ return rBody(th,s)+lobe(th,s); }
+function rOutTrue(th,t){ var s=truth(t); return rOut(th,s)+1.0*Math.sin(5*th+t/5); }   // 真の輪郭には状態で表せない小さな凹凸がある
+function vis(th,t){ var s=truth(t), v=1;            // 葉状仮足の縁の見え方 (1: 見える，0.06: ほとんど見えない)
+  GAPS.forEach(function(G){ if (t<G.t0||t>G.t1) return; var d=Math.abs(wrap(th-s.phi-G.c)); var a=d<G.hw?1:Math.max(0,1-(d-G.hw)/0.25); v=Math.min(v,1-0.94*a); });
+  return v*(0.9+0.1*Math.cos(1.7*t)); }
+function inGap(t){ return GAPS.some(function(G){ return t>=G.t0&&t<=G.t1; }); }
+function fullGap(t){ return t>=GAPS[1].t0&&t<=GAPS[1].t1; }
+
+// ---- 模擬の位相差顕微鏡画像 (seg.html の描き方を切り出しに合わせた) ----
+function hash2(k,i,j){ var h=(k*374761393+i*668265263+j*2147483647)|0; h=(h^(h>>>13))*1274126177|0; return ((h^(h>>>16))>>>0)/4294967296; }
+function tex(u,v){ var i=Math.floor(u/2.5), j=Math.floor(v/2.5), fx=u/2.5-i, fy=v/2.5-j;
+  var a=hash2(1,i,j), b=hash2(1,i+1,j), c=hash2(1,i,j+1), d=hash2(1,i+1,j+1); return (a*(1-fx)+b*fx)*(1-fy)+(c*(1-fx)+d*fx)*fy; }
+function boxBlur(A,rad){ var W=B, H=B, Bb=new Float32Array(W*H), Cc=new Float32Array(W*H), n=2*rad+1;
+  for (var y=0;y<H;y++){ var acc=0; for (var x=-rad;x<=rad;x++) acc+=A[y*W+Math.max(0,Math.min(W-1,x))];
+    for (var x=0;x<W;x++){ Bb[y*W+x]=acc/n; acc+=A[y*W+Math.min(W-1,x+rad+1)]-A[y*W+Math.max(0,x-rad)]; } }
+  for (var x=0;x<W;x++){ var acc=0; for (var y=-rad;y<=rad;y++) acc+=Bb[Math.max(0,Math.min(H-1,y))*W+x];
+    for (var y=0;y<H;y++){ Cc[y*W+x]=acc/n; acc+=Bb[Math.min(H-1,y+rad+1)*W+x]-Bb[Math.max(0,y-rad)*W+x]; } }
+  return Cc; }
+var CE=+(qp.get('ce')||55), imgs={};
+function image(t){ if (imgs[t]) return imgs[t];
+  var s=truth(t), M=new Float32Array(B*B), Th=new Float32Array(B*B), Vs=new Float32Array(B*B), Nu=new Float32Array(B*B);
+  var nn=[[C-2.5,C+1.5],[C+2,C-2]];
+  for (var i=0;i<B*B;i++){ var x=i%B+0.5-C, y=((i/B)|0)+0.5-C, r=Math.hypot(x,y), th=Math.atan2(y,x), rb=rBody(th,s), ro=rOutTrue(th,t), h=0;
+    if (r<rb) h=0.30+0.20*(1-(r/rb)*(r/rb));
+    else if (r<ro) h=0.05*(1-0.6*(r-rb)/Math.max(1,ro-rb));
+    if (r<RN) h+=0.9*Math.sqrt(1-(r/RN)*(r/RN));
+    if (r<ro) M[i]=1; Th[i]=h; Vs[i]=vis(th,t);
+    nn.forEach(function(p){ if (Math.hypot(i%B-p[0],((i/B)|0)-p[1])<1.3) Nu[i]=1; }); }
+  var Bt=boxBlur(boxBlur(Th,2),2), Bm=boxBlur(M,2), R=S.rng(5000+t), V=new Float32Array(B*B);
+  for (var i=0;i<B*B;i++){ var x=i%B, y=(i/B)|0, d=Bt[i]-Th[i];
+    var val=150+3*Math.sin(x/40+t/7)+2*Math.cos(y/33);
+    val+=(d>0?120:80)*d;                       // 厚みの急な変化の外にハロ，内に暗い縁 (体の縁と核)
+    val+=CE*Vs[i]*(Bm[i]-M[i]);                // 葉状仮足の縁: 見える時刻だけ細い線になる
+    if (M[i]){ val-=22*Th[i]; val+=6*(tex(x*0.8,y*0.8)-0.5)*Math.min(1,Th[i]/0.2); if (Nu[i]) val-=14; }
+    V[i]=val; }
+  var Vb=boxBlur(V,1), F=new Float32Array(B*B), cnv=document.createElement('canvas'); cnv.width=B; cnv.height=B;
+  var og=cnv.getContext('2d'), id=og.createImageData(B,B), D=id.data;
+  for (var i=0;i<B*B;i++){ var val=0.5*V[i]+0.5*Vb[i]+2.4*R.n(); val=Math.max(0,Math.min(255,val)); F[i]=val; D[4*i]=val; D[4*i+1]=val; D[4*i+2]=val; D[4*i+3]=255; }
+  og.putImageData(id,0,0); return (imgs[t]={cnv:cnv, F:F}); }
+
+// ---- 観測: 核から放射状の線の上の縁 ----
+var RAYS=[]; for (var m=0;m<NR;m++) RAYS.push(2*Math.PI*m/NR);
+var R0=12, R1=66, TAU=+(qp.get('tau')||2.6), edges={};
+function bil(F,x,y){ if (x<0||y<0||x>=B-1||y>=B-1) return 150; var x0=x|0, y0=y|0, fx=x-x0, fy=y-y0, o=y0*B+x0;
+  return (F[o]*(1-fx)+F[o+1]*fx)*(1-fy)+(F[o+B]*(1-fx)+F[o+B+1]*fx)*fy; }
+function detect(t){ if (edges[t]) return edges[t]; var F=image(t).F, out=[];
+  RAYS.forEach(function(th){ var c=Math.cos(th), s=Math.sin(th), p=[], q=[], d=[], E=[];
+    for (var r=R0-4;r<=R1+3;r++) p.push(bil(F,C+r*c,C+r*s));
+    for (var k=2;k<p.length-2;k++) q[k]=(p[k-2]+2*p[k-1]+3*p[k]+2*p[k+1]+p[k+2])/9;
+    for (var k=3;k<p.length-3;k++) d[k]=(q[k+1]-q[k-1])/2;
+    for (var k=4;k<p.length-4;k++){ var r=R0-4+k; if (r<R0||r>R1) continue; if (d[k]>TAU&&d[k]>=d[k-1]&&d[k]>d[k+1]) E.push(r); }
+    out.push(E); });
+  return (edges[t]=out); }
+
+// ---- 尤度・遷移 ----
+var SIG=2.5, AL=3, LAM=0.5, MINL=4, QM=+(qp.get('qm')||0.25), PV=+(qp.get('pv')||0.15);
+// 体の縁: 1 + A Σ exp(−ν²/2σ²)．外の輪郭 (仮足がある線) は，前縁が「見える」と「見えない」の 2 通りを混ぜる (フレームごとに周辺化):
+//   見える: q + A Σ …  (予測した所に縁が無ければ q < 1 で下がる)，見えない: 1 (縁の有無は何も言わない)
+function loglik(x,t){ var E=detect(t), st={rho:x[0],e:x[1],phi:x[3],w:x[4]}, Lb=0, Lv=0;
+  for (var m=0;m<NR;m++){ var th=RAYS[m], rb=rBody(th,st), ro=rb+lobe(th,st), Em=E[m], sb=0, so=0;
+    for (var j=0;j<Em.length;j++){ var nb=Em[j]-rb, no=Em[j]-ro; sb+=Math.exp(-nb*nb/(2*SIG*SIG)); so+=Math.exp(-no*no/(2*SIG*SIG)); }
+    if (ro-rb<MINL){ Lb+=Math.log(1+AL*Math.max(sb,so)); continue; }
+    Lb+=Math.log(1+AL*sb); Lv+=Math.log(QM+AL*so); }
+  var a=Math.log(PV)+LAM*Lv, b=Math.log(1-PV), mx=Math.max(a,b);
+  return LAM*Lb+mx+Math.log(Math.exp(a-mx)+Math.exp(b-mx)); }
+var SR=0.3, SV=+(qp.get('sv')||1.1), SE=0.6, SP=0.06, SW=0.04, EMAX=46;
+function pred(x,R){ var v=x[2]+SV*R.n(), e=x[1]+v+SE*R.n(); if (e<0){ e=-e; v=-v; } if (e>EMAX){ e=2*EMAX-e; v=-v; }
+  return [x[0]+SR*R.n(), e, v, x[3]+SP*R.n(), Math.max(0.45,Math.min(1.4,x[4]+SW*R.n()))]; }
+// 平滑化で使う遷移の密度．ρ，φ，w の幅は KS 倍に広げる (粒子が少ないので，そのままでは祖先をたどるだけになる)
+var KS=+(qp.get('ks')||3);
+function logf(y,x){ var a=(y[2]-x[2])/SV, b=(y[1]-x[1]-y[2])/SE, c=(y[0]-x[0])/(KS*SR), d=wrap(y[3]-x[3])/(KS*SP), e=(y[4]-x[4])/(KS*SW); return -0.5*(a*a+b*b+c*c+d*d+e*e); }
+function normLog(lw){ var mx=-1e300; lw.forEach(function(v){ if (v>mx) mx=v; }); var w=lw.map(function(v){ return Math.exp(v-mx); }); return S.normalize(w); }
+
+// 粒子フィルタ (CONDENSATION)．order は時刻の並び (前から 0→T−1，後ろから T−1→0)．X[t] (重みを付けた粒子)，W[t]
+function run(order, seed){ var R=S.rng(seed), X={}, W={}, t0=order[0], s0=truth(t0), dir=order[1]>order[0]?1:-1;
+  var ds=truth(t0+dir), v0=ds.e-s0.e, P=[];
+  for (var i=0;i<N;i++) P.push([s0.rho+R.n(), Math.max(0,s0.e+3*R.n()), v0+1.0*R.n(), s0.phi+0.12*R.n(), Math.max(0.45,s0.w+0.08*R.n())]);
+  X[t0]=P; W[t0]=normLog(P.map(function(x){ return loglik(x,t0); }));
+  for (var k=1;k<order.length;k++){ var t=order[k], tp=order[k-1], idx=S.resample(W[tp],N,R.u);
+    var Q=idx.map(function(j){ return pred(X[tp][j],R); }); X[t]=Q; W[t]=normLog(Q.map(function(x){ return loglik(x,t); })); }
+  return {X:X, W:W}; }
+// 平滑化 (FFBSm): 前向きの粒子 X[t] の重みを後ろから直す
+function smooth(F){ var Ws={}; Ws[T-1]=F.W[T-1].slice();
+  for (var t=T-2;t>=0;t--){ var Xa=F.X[t], Xb=F.X[t+1], Wa=F.W[t], Wb=Ws[t+1], num=new Float64Array(N);
+    for (var j=0;j<N;j++){ if (Wb[j]<1e-12) continue; var lf=new Float64Array(N), mx=-1e300;
+      for (var i=0;i<N;i++){ lf[i]=logf(Xb[j],Xa[i]); if (lf[i]>mx) mx=lf[i]; }
+      var den=0; for (var i=0;i<N;i++){ lf[i]=Math.exp(lf[i]-mx); den+=Wa[i]*lf[i]; }
+      if (den<=0) continue; var c=Wb[j]/den; for (var i=0;i<N;i++) num[i]+=lf[i]*c; }
+    var w=[]; for (var i=0;i<N;i++) w.push(Wa[i]*num[i]); Ws[t]=S.normalize(w); }
+  return {X:F.X, W:Ws}; }
+var ORD=[]; for (var t=0;t<T;t++) ORD.push(t);
+var RES={}; RES.f=run(ORD,SEED); RES.b=run(ORD.slice().reverse(),SEED+100); RES.s=smooth(RES.f);
+
+// ---- 要約: 角度ごとの外の輪郭の平均と 10–90% の幅，e の平均と幅，前縁の誤差 ----
+var ANG=[]; for (var a=0;a<NA;a++) ANG.push(2*Math.PI*a/NA);
+function wq(vals,w,q){ var o=vals.map(function(v,i){ return [v,w[i]]; }).sort(function(a,b){ return a[0]-b[0]; }), c=0;
+  for (var i=0;i<o.length;i++){ c+=o[i][1]; if (c>=q) return o[i][0]; } return o[o.length-1][0]; }
+var SUM={};
+function summary(k,t){ var key=k+t; if (SUM[key]) return SUM[key]; var X=RES[k].X[t], w=RES[k].W[t], mean=[], lo=[], hi=[], body=[];
+  var sts=X.map(function(x){ return {rho:x[0],e:x[1],phi:x[3],w:x[4]}; });
+  ANG.forEach(function(th){ var ro=sts.map(function(s){ return rOut(th,s); }), rb=sts.map(function(s){ return rBody(th,s); }), m=0, mb=0;
+    for (var i=0;i<N;i++){ m+=w[i]*ro[i]; mb+=w[i]*rb[i]; } mean.push(m); body.push(mb); lo.push(wq(ro,w,0.1)); hi.push(wq(ro,w,0.9)); });
+  var es=X.map(function(x){ return x[1]; }), em=0; for (var i=0;i<N;i++) em+=w[i]*es[i];
+  var s=truth(t), err=0, n=0; ANG.forEach(function(th,a){ if (Math.abs(wrap(th-s.phi))<1.0){ err+=Math.abs(mean[a]-rOutTrue(th,t)); n++; } });
+  return (SUM[key]={mean:mean, lo:lo, hi:hi, body:body, em:em, elo:wq(es,w,0.1), ehi:wq(es,w,0.9), err:err/n, ess:S.ess(w)}); }
+
+// ---- 描画の部品 ----
+function view(x,y,w){ return {x:x,y:y,w:w,h:w,cx:C,cy:C,s:w/B}; }
+function drawCrop(v,t){ g.save(); g.beginPath(); g.rect(v.x,v.y,v.w,v.h); g.clip(); g.translate(v.x,v.y); g.scale(v.s,v.s); g.imageSmoothingEnabled=true; g.drawImage(image(t).cnv,0,0); g.restore();
+  g.strokeStyle='#333'; g.lineWidth=1.5; g.strokeRect(v.x,v.y,v.w,v.h); }
+function P(v,r,th){ return [v.x+(C+r*Math.cos(th))*v.s, v.y+(C+r*Math.sin(th))*v.s]; }
+function curve(v,rs,col,lw,dash){ g.save(); g.strokeStyle=col; g.lineWidth=lw; if (dash) g.setLineDash(dash); g.beginPath();
+  ANG.forEach(function(th,a){ var p=P(v,rs[a],th); if (a===0) g.moveTo(p[0],p[1]); else g.lineTo(p[0],p[1]); }); g.closePath(); g.stroke(); g.restore(); }
+function band(v,lo,hi,rgb,a){ g.save(); g.fillStyle='rgba('+rgb+','+(a||0.35)+')'; g.beginPath();
+  ANG.forEach(function(th,i){ var p=P(v,hi[i],th); if (i===0) g.moveTo(p[0],p[1]); else g.lineTo(p[0],p[1]); }); g.closePath();
+  ANG.slice().reverse().forEach(function(th,j){ var i=NA-1-j, p=P(v,lo[i],th); if (j===0) g.moveTo(p[0],p[1]); else g.lineTo(p[0],p[1]); }); g.closePath();
+  g.fill('evenodd'); g.restore(); }
+function trueCurve(v,t){ curve(v,ANG.map(function(th){ return rOutTrue(th,t); }),COLT,1.6,[5,4]); }
+function estimate(v,k,t,opt){ opt=opt||{}; var sm=summary(k,t); S.clip(g,v,function(){ if (!opt.noband) band(v,sm.lo,sm.hi,KIND[k].rgb,0.38); curve(v,sm.mean,KIND[k].col,2.4); if (opt.truth!==false) trueCurve(v,t); }); return sm; }
+function particles(v,k,t,n){ var X=RES[k].X[t], w=RES[k].W[t], R=S.rng(77+t), idx=S.resample(w,n,R.u);
+  S.clip(g,v,function(){ idx.forEach(function(i){ var s={rho:X[i][0],e:X[i][1],phi:X[i][3],w:X[i][4]}; curve(v,ANG.map(function(th){ return rOut(th,s); }),'rgba('+KIND[k].rgb+',0.45)',1); }); }); }
+function nucleus(v){ var p=P(v,0,0); S.cross(g,p[0],p[1],5,'#ff5a8a',2); }
+function rays(v,t,withEdges){ var E=detect(t); S.clip(g,v,function(){ RAYS.forEach(function(th,m){ var a=P(v,R0,th), b=P(v,R1,th);
+    g.strokeStyle='rgba(120,190,255,0.55)'; g.lineWidth=1; g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke();
+    if (withEdges) E[m].forEach(function(r){ var p=P(v,r,th); g.fillStyle='#e0475b'; g.beginPath(); g.arc(p[0],p[1],2.6,0,7); g.fill(); }); }); }); }
+function frameTag(v,t,small){ S.tag(g,'フレーム '+t,v.x+6,v.y+(small?16:20),'#222',small?11:13);
+  if (inGap(t)) S.tag(g,fullGap(t)?'前縁が見えない':'前縁の一部が見えない',v.x+6,v.y+v.h-8,'#b0303f',small?11:13); }
+// 添字つきの文 ('y_1 … y_t'，'y_{t−1}')
+function ftext(str,x,y,col,size,bold){ size=size||13; var re=/_\{([^}]*)\}|_(.)|([^_]+)/g, m; g.fillStyle=col||'#333';
+  while((m=re.exec(str))){ if (m[3]!==undefined){ g.font=(bold?'bold ':'')+size+'px sans-serif'; g.fillText(m[3],x,y); x+=g.measureText(m[3]).width; }
+    else { var sb=m[1]!==undefined?m[1]:m[2]; g.font=(bold?'bold ':'')+Math.round(size*0.72)+'px sans-serif'; g.fillText(sb,x+0.5,y+size*0.28); x+=g.measureText(sb).width+1.5; } } return x; }
+function title(s,x,y,col,size){ g.font='bold '+(size||15)+'px sans-serif'; g.fillStyle=col||'#222'; g.fillText(s,x,y); }
+function text(s,x,y,col,size){ g.font=(size||13)+'px sans-serif'; g.fillStyle=col||'#333'; g.fillText(s,x,y); }
+function legend(items,x,y,dy){ dy=dy||20; g.font='12.5px sans-serif'; items.forEach(function(it,i){ var yy=y+i*dy;
+  if (it.kind==='band'){ g.fillStyle='rgba('+it.rgb+',0.38)'; g.fillRect(x,yy-9,16,10); }
+  else if (it.kind==='dot'){ g.fillStyle=it.col; g.beginPath(); g.arc(x+8,yy-4,3,0,7); g.fill(); }
+  else if (it.kind==='x'){ S.cross(g,x+8,yy-4,4,it.col,2); }
+  else { g.strokeStyle=it.col; g.lineWidth=it.lw||2.2; if (it.dash) g.setLineDash(it.dash); g.beginPath(); g.moveTo(x,yy-4); g.lineTo(x+16,yy-4); g.stroke(); g.setLineDash([]); }
+  g.fillStyle='#333'; g.fillText(it.label,x+22,yy); }); }
+// e(t) (仮足の伸び) の推移．kinds の帯と平均．upto: {f:t まで, b:t から, s:t から} で途中まで描く
+function plotE(box,kinds,upto,cursor,opts){ opts=opts||{}; var ymax=48;
+  g.fillStyle='#fff'; g.fillRect(box.x,box.y,box.w,box.h);
+  GAPS.forEach(function(G){ var x0=box.x+box.w*(G.t0-0.5)/(T-1), x1=box.x+box.w*(G.t1+0.5)/(T-1); g.fillStyle=G.hw>5?'rgba(176,48,63,0.13)':'rgba(176,48,63,0.06)'; g.fillRect(x0,box.y,x1-x0,box.h); });
+  g.strokeStyle='#bbb'; g.lineWidth=1; g.strokeRect(box.x,box.y,box.w,box.h);
+  function X(t){ return box.x+box.w*t/(T-1); } function Y(v){ return box.y+box.h-box.h*Math.max(0,Math.min(1,v/ymax)); }
+  g.font='11px sans-serif'; g.fillStyle='#666'; [0,20,40].forEach(function(v){ g.fillText(v,box.x-18,Y(v)+4); g.strokeStyle='#eee'; g.beginPath(); g.moveTo(box.x,Y(v)); g.lineTo(box.x+box.w,Y(v)); g.stroke(); });
+  [0,10,20,30,39].forEach(function(t){ g.fillText(t,X(t)-5,box.y+box.h+13); });
+  g.fillText(opts.ylabel||'仮足の伸び e (画素)',box.x+4,box.y-5); g.fillText('フレーム',box.x+box.w-46,box.y+box.h+26);
+  kinds.forEach(function(k){ var ts=[]; for (var t=0;t<T;t++){ if (upto){ if (k==='f'&&t>upto.f) continue; if (k!=='f'&&upto[k]!=null&&t<upto[k]) continue; } ts.push(t); }
+    if (!ts.length) return; var sm=ts.map(function(t){ return summary(k,t); });
+    g.fillStyle='rgba('+KIND[k].rgb+',0.22)'; g.beginPath(); ts.forEach(function(t,i){ g.lineTo(X(t),Y(sm[i].ehi)); }); for (var i=ts.length-1;i>=0;i--) g.lineTo(X(ts[i]),Y(sm[i].elo)); g.closePath(); g.fill();
+    g.strokeStyle=KIND[k].col; g.lineWidth=2.2; g.beginPath(); ts.forEach(function(t,i){ g.lineTo(X(t),Y(sm[i].em)); }); g.stroke(); });
+  g.strokeStyle='#222'; g.lineWidth=1.4; g.setLineDash([5,4]); g.beginPath(); for (var t=0;t<T;t++) g.lineTo(X(t),Y(truth(t).e)); g.stroke(); g.setLineDash([]);
+  if (cursor!=null){ g.strokeStyle='rgba(0,0,0,0.5)'; g.lineWidth=1; g.beginPath(); g.moveTo(X(cursor),box.y); g.lineTo(X(cursor),box.y+box.h); g.stroke(); } }
+function plotErr(box,kinds){ var ymax=16; g.fillStyle='#fff'; g.fillRect(box.x,box.y,box.w,box.h);
+  GAPS.forEach(function(G){ var x0=box.x+box.w*(G.t0-0.5)/(T-1), x1=box.x+box.w*(G.t1+0.5)/(T-1); g.fillStyle=G.hw>5?'rgba(176,48,63,0.13)':'rgba(176,48,63,0.06)'; g.fillRect(x0,box.y,x1-x0,box.h); });
+  g.strokeStyle='#bbb'; g.lineWidth=1; g.strokeRect(box.x,box.y,box.w,box.h);
+  function X(t){ return box.x+box.w*t/(T-1); } function Y(v){ return box.y+box.h-box.h*Math.max(0,Math.min(1,v/ymax)); }
+  g.font='11px sans-serif'; g.fillStyle='#666'; [0,8,16].forEach(function(v){ g.fillText(v,box.x-18,Y(v)+4); }); [0,10,20,30,39].forEach(function(t){ g.fillText(t,X(t)-5,box.y+box.h+13); });
+  g.fillText('前縁の誤差 (進む向き ±57° の平均，画素)',box.x+4,box.y-5);
+  kinds.forEach(function(k){ g.strokeStyle=KIND[k].col; g.lineWidth=2; g.beginPath(); for (var t=0;t<T;t++) g.lineTo(X(t),Y(summary(k,t).err)); g.stroke(); }); }
+function meanErr(k,a,b){ var s=0,n=0; for (var t=a;t<=b;t++){ s+=summary(k,t).err; n++; } return s/n; }
+
+// ---- 段 ----
+function draw(step){
+  switch(step){
+  case 1: { S.resize(g,560,470); title('核を中心に切り出した画像の系列 (模擬の位相差顕微鏡画像)',10,20);
+    var ts=[3,7,9,13,16,19,22,25,28,31,33,37];
+    ts.forEach(function(t,i){ var v=view(10+(i%4)*137,32+Math.floor(i/4)*137,131); drawCrop(v,t); frameTag(v,t,true); });
+    text('体の縁 (ハロ) は常に見えるが，前の扇 (葉状仮足) の縁はときどき見えなくなる',10,462,'#333',13); break; }
+  case 2: { S.resize(g,560,470); var t=TV, s=truth(t), v=view(10,30,400); title('輪郭の表し方: 核から見た距離 r(θ)',10,20); drawCrop(v,t);
+    S.clip(g,v,function(){ curve(v,ANG.map(function(th){ return rBody(th,s); }),'rgba(255,255,255,0.9)',1.6,[3,3]); curve(v,ANG.map(function(th){ return rOut(th,s); }),COLT,2.4);
+      var c=P(v,0,0), f=P(v,rOut(s.phi,s)+6,s.phi), b=P(v,rBody(s.phi,s),s.phi), o=P(v,rOut(s.phi,s),s.phi);
+      S.arrow(g,c[0],c[1],f[0],f[1],'#ff5a8a',1.6); S.arrow(g,b[0],b[1],o[0],o[1],'#7ef0c8',2.4);
+      var sd=P(v,rBody(s.phi+Math.PI/2,s),s.phi+Math.PI/2); S.arrow(g,c[0],c[1],sd[0],sd[1],'#fff',1.6);
+      g.strokeStyle='#ffcf3f'; g.lineWidth=2; g.beginPath(); var rr=(rBody(s.phi,s)+rOut(s.phi,s))/2*v.s*0.9; g.arc(c[0],c[1],rr,s.phi-s.w,s.phi+s.w); g.stroke();
+      S.tag(g,'φ 向き',f[0]-10,f[1]-8,'#c0306a',13); S.tag(g,'e 伸び',(b[0]+o[0])/2+10,(b[1]+o[1])/2+18,'#127a58',13); S.tag(g,'ρ 体の大きさ',sd[0]-30,sd[1]+22,'#333',13);
+      var wa=P(v,rr/v.s+4,s.phi-s.w); S.tag(g,'w 幅',wa[0]-4,wa[1]-4,'#9a6a00',13); });
+    nucleus(v);
+    var x0=420; title('状態',x0,60); S.mtext(g,'x_{t} = (ρ, e, ė, φ, w)',x0,84,15,'#222');
+    ['ρ: 体の大きさ','e: 仮足の伸び','ė: 伸びの速さ','φ: 進む向き','w: 仮足の幅'].forEach(function(s2,i){ text(s2,x0,112+i*20,'#333',12.5); });
+    legend([{col:'rgba(160,160,160,1)',dash:[3,3],label:'体の縁'},{col:COLT,label:'外の輪郭'},{kind:'x',col:'#ff5a8a',label:'核 (切り出しの中心)'}],x0,230,22);
+    text('遷移',x0,310,'#222',13); text('伸び: 等速度モデル',x0,330,'#333',12); text('ė ← ė + η',x0,348,'#333',12); text('e ← e + ė + ε',x0,366,'#333',12);
+    text('ρ, φ, w:',x0,388,'#333',12); text('ランダムウォーク',x0,406,'#333',12); break; }
+  case 3: { S.resize(g,560,470); title('観測: 核から放射状の線の上の縁',10,20);
+    [TV,TK].forEach(function(t,i){ var v=view(10+i*277,32,268); drawCrop(v,t); rays(v,t,true); nucleus(v); frameTag(v,t); });
+    legend([{col:'rgba(120,190,255,1)',lw:1.5,label:'線 (36 本)'},{kind:'dot',col:'#e0475b',label:'縁 (外へ向かって明るくなる所)'}],14,330,22);
+    text('前縁が見える時刻 (左) では体の縁と外の輪郭の 2 つの縁が拾える．',14,390,'#333',13);
+    text('見えない時刻 (右) では前の線に体の縁しかない．',14,410,'#333',13);
+    text('尤度: 予測した 2 本の輪郭の近くに縁があるほど大きい．',14,438,'#333',13);
+    text('縁の無い線は，どの粒子にも同じ値 (平ら) になり，予測がそのまま残る．',14,458,'#333',13); break; }
+  case 4: case 5: case 7: { S.resize(g,560,470); var k=step===7?'b':'f', t=step===4?TV:step===5?TF:TB, v=view(10,30,400), sm;
+    title(KIND[k].name+'の推定: フレーム '+t,10,20,KIND[k].col); drawCrop(v,t); particles(v,k,t,30); sm=estimate(v,k,t,{noband:true}); nucleus(v); frameTag(v,t);
+    var x0=420; legend([{col:'rgba('+KIND[k].rgb+',0.7)',lw:1,label:'粒子 (30 個)'},{col:KIND[k].col,label:'平均の輪郭'},{col:COLT,dash:[5,4],label:'真の輪郭'}],x0,60,22);
+    text('使う画像',x0,150,'#222',13); text(k==='f'?'フレーム 0 … '+t:'フレーム '+t+' … '+(T-1),x0,170,KIND[k].col,13);
+    text('前縁の誤差',x0,205,'#222',13); text(sm.err.toFixed(1)+' 画素',x0,225,'#333',13);
+    text('伸び e',x0,258,'#222',13); text('推定 '+sm.em.toFixed(0)+' ('+sm.elo.toFixed(0)+'–'+sm.ehi.toFixed(0)+')',x0,278,'#333',12.5); text('真 '+truth(t).e.toFixed(0),x0,296,'#333',12.5);
+    var note=step===4?['前縁が見える．','粒子は真の輪郭の','まわりに集まる．']:step===5?['見えなくなる前の','伸びる速さのまま','予測が進み，','行き過ぎて広がる．']:['未来の側から時間を','さかのぼって同じ計算．','見えている所の変化を','そのまま延ばすので，','逆の側で行き過ぎる．'];
+    note.forEach(function(s2,i){ text(s2,x0,340+i*19,'#333',12.5); }); break; }
+  case 6: { S.resize(g,560,470); title('時間の向きの考え方',10,20);
+    var ts=[]; for (var t=16;t<=28;t++) ts.push(t); var w=40, x0=12, y0=150;
+    ts.forEach(function(t,i){ var v=view(x0+i*41.5,y0,w); drawCrop(v,t); if (t===TK){ g.strokeStyle=COLS; g.lineWidth=3; g.strokeRect(v.x-2,v.y-2,v.w+4,v.h+4); } });
+    var gx0=x0+(GAPS[1].t0-16)*41.5-2, gx1=x0+(GAPS[1].t1-16)*41.5+w+2; g.fillStyle='rgba(176,48,63,0.12)'; g.fillRect(gx0,y0-6,gx1-gx0,w+12);
+    text('前縁が見えない',(gx0+gx1)/2-42,y0+w+24,'#b0303f',12.5);
+    var tx=x0+(TK-16)*41.5+w/2;
+    S.arrow(g,x0,y0-40,tx-6,y0-40,COLF,3); ftext('前から: 過去の画像 y_1 … y_t',x0,y0-52,COLF,13.5,true);
+    S.arrow(g,x0+13*41.5,y0+w+52,tx+6,y0+w+52,COLB,3); ftext('後ろから: 今と未来の画像 y_t … y_T',tx-60,y0+w+76,COLB,13.5,true);
+    g.strokeStyle=COLS; g.lineWidth=2; g.beginPath(); g.moveTo(tx,y0-26); g.lineTo(tx,y0-8); g.moveTo(tx,y0+w+8); g.lineTo(tx,y0+w+42); g.stroke();
+    ftext('時刻 t',tx+5,y0-14,COLS,12,true);
+    var L=['前から (フィルタ): 時刻 t までの画像で x_t を推定する．見えない間は予測だけで進む．',
+           '後ろから: 同じ計算を逆の向きに行う (時刻 T から t までの画像)．',
+           '両方向 (平滑化): 前からの予測と，後ろの画像が x_t をどれだけ支持するかを掛け合わせる．',
+           '　 p(x_t | y_1 … y_T)  ∝  p(x_t | y_1 … y_{t−1})  ×  p(y_t … y_T | x_t)',
+           '計算: 前から粒子を求めたあと，後ろから順に粒子の重みを直す (FFBSm)．',
+           '人が前後のコマを見比べて，ぼやけた輪郭を補うのと同じ考え方．'];
+    L.forEach(function(s2,i){ ftext(s2,12,322+i*24,i===3?'#127a58':'#333',13); }); break; }
+  case 8: { S.resize(g,560,470); title('3 つの推定を比べる (前縁が見えない間の始めと終わり)',10,20);
+    [TB,TF].forEach(function(t,r){ ['f','b','s'].forEach(function(k,i){ var v=view(40+i*172,34+r*218,166), sm; drawCrop(v,t); sm=estimate(v,k,t); nucleus(v);
+      if (r===0) S.tag(g,KIND[k].name,v.x+5,v.y+18,KIND[k].col,12); S.tag(g,'誤差 '+sm.err.toFixed(1),v.x+5,v.y+v.h-8,'#333',12); });
+      g.save(); g.translate(26,34+r*218+83); g.rotate(-Math.PI/2); title('フレーム '+t,-34,0,'#b0303f',13); g.restore(); });
+    legend([{col:COLF,label:'前から'},{col:COLB,label:'後ろから'},{col:COLS,label:'両方向'},{col:COLT,dash:[5,4],label:'真の輪郭'}],40,464,0); text('帯は 10–90%',440,464,'#555',12); break; }
+  case 9: { S.resize(g,560,470); title('40 フレームの推移 (赤い帯: 前縁が見えない時刻．帯は 10–90%)',10,20);
+    plotE({x:40,y:50,w:505,h:170},['f','b','s']); plotErr({x:40,y:262,w:505,h:140},['f','b','s']);
+    var gf=meanErr('f',GAPS[1].t0,GAPS[1].t1), gb=meanErr('b',GAPS[1].t0,GAPS[1].t1), gs=meanErr('s',GAPS[1].t0,GAPS[1].t1);
+    text('フレーム '+GAPS[1].t0+'–'+GAPS[1].t1+' の誤差の平均: 前から '+gf.toFixed(1)+'，後ろから '+gb.toFixed(1)+'，両方向 '+gs.toFixed(1)+' 画素',40,440,'#333',12.5);
+    text('全フレームの平均: 前から '+meanErr('f',0,T-1).toFixed(1)+'，後ろから '+meanErr('b',0,T-1).toFixed(1)+'，両方向 '+meanErr('s',0,T-1).toFixed(1)+' 画素',40,460,'#333',12.5); break; }
+  }
+}
+// 横に並べた凡例 (段 8)
+var legend0=legend; legend=function(items,x,y,dy){ if (dy!==0) return legend0(items,x,y,dy); var xx=x; g.font='12.5px sans-serif';
+  items.forEach(function(it){ legend0([it],xx,y,20); xx+=g.measureText(it.label).width+40; }); };
+
+// ---- 3 つを並べて動かす ----
+function runMode(){ var ph=+(qp.get('ph')||0), t=+(qp.get('t0')||0), paused=qp.has('hold');   // ?ph=2&t0=25&hold で止めた絵 (図の代わり)
+  function frame(){ S.resize(g,1050,640); var lab=['① 前から (フィルタ): フレーム 0 → '+(T-1),'② 後ろから と 両方向 (平滑化): フレーム '+(T-1)+' → 0','③ 3 つを並べて見る'][ph];
+    title(lab,15,24,'#222',17);
+    ['f','b','s'].forEach(function(k,i){ var v=view(15+i*345,40,330); drawCrop(v,t); var show=(k==='f'&&(ph!==0||true))||(k!=='f'&&ph>0);
+      if (k==='f'&&ph===0) show=true; if (show){ var sm=estimate(v,k,t); S.tag(g,'誤差 '+sm.err.toFixed(1)+' 画素',v.x+v.w-118,v.y+v.h-10,'#333',13); }
+      else S.tag(g,'まだ計算していない',v.x+v.w/2-70,v.y+v.h/2,'#888',13);
+      nucleus(v); frameTag(v,t); S.tag(g,KIND[k].name+'  ('+KIND[k].uses+')',v.x+6,v.y+42,KIND[k].col,13); });
+    var upto=ph===0?{f:t,b:T,s:T}:ph===1?{f:T,b:t,s:t}:null;
+    plotE({x:60,y:410,w:970,h:180},['f','b','s'],upto,t);
+    legend([{kind:'band',rgb:RGBF,label:'前から'},{kind:'band',rgb:RGBB,label:'後ろから'},{kind:'band',rgb:RGBS,label:'両方向'},{col:'#222',dash:[5,4],lw:1.4,label:'真'},{col:COLT,dash:[5,4],label:'真の輪郭 (画像の上)'}],60,628,0); }
+  frame();
+  setInterval(function(){ if (paused) return;
+    if (ph===0){ if (t<T-1) t++; else { ph=1; } }
+    else if (ph===1){ if (t>0) t--; else { ph=2; } }
+    else { if (t<T-1) t++; else { ph=0; t=0; } }
+    frame(); },300);
+  window.addEventListener('keydown',function(e){ if (e.key===' '||e.key==='p'){ paused=!paused; e.preventDefault(); } }); }
+function videoMode(){ var t=+(qp.get('t0')||0), hold=qp.has('hold'); function f(){ S.resize(g,560,560); var v=view(0,0,560); drawCrop(v,t); nucleus(v); frameTag(v,t); } f();   // ?mode=video&t0=k&hold で止めた絵 (動画の書き出しに使う)
+  if (!hold) setInterval(function(){ t=(t+1)%T; f(); },300); }
+
+window.__ct={loglik:loglik, summary:summary, detect:detect, RES:RES, truth:truth, meanErr:meanErr, GAPS:GAPS};
+var mode=qp.get('mode');
+if (qp.has('still')){ draw(+(qp.get('step')||1)); return; }
+if (mode==='run'){ runMode(); return; }
+if (mode==='video'){ videoMode(); return; }
+if (mode==='crop'){ S.resize(g,280,280); drawCrop(view(0,0,280),+(qp.get('t0')||TV)); return; }   // 切り出しだけ (処理の流れの図に使う)
+S.stepper(1,9,function(k){ draw(k); document.getElementById('lab').textContent='段 '+k+' / 9'; });
+document.getElementById('bNext').onclick=function(){ window.demoSteps.next(); }; document.getElementById('bPrev').onclick=function(){ window.demoSteps.prev(); };
+})();
+</script>
+<script src="embed-steps.js"></script>
+</body>
+</html>
