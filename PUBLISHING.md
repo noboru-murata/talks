@@ -317,6 +317,11 @@ items:                        # 1 つ以上要る (path は <id>/ から見た�
   talks の `static/<講演>-ext/` に写る (版は無い)．公開側の名前は `talk/<id>.html`，`talk/<id>-handout.pdf`，`report/<id>-companion.{html,pdf}`，
   デモは `demo/…` (ext/Makefile の PUB_FILES に足す)．講演の主題の部分 (talk/ の `PUB_FILES`) からは拡張版のファイルを外して `make publish` し直す．
   (前に用意した `make publish-ext` (talk/ から PUB_EXT_* で出す) も動くが，新しくは ext/ の形にする)
+- **一覧と頁の形** (2026-12-25 ユーザーの決定): 一覧の下の段は 1 項目 2 行．1 行目に題 (主題の頁へ)・札・副題と主な資料のボタン，
+  2 行目に小さく更新日・もとの講演・論文・「資料 N 件 (デモ n) は詳しい頁」．主な資料は items の最初の `slides` と最初の `report`
+  (ボタンの名前は「スライド」「解説」)．ほかのものを出したいときは，その項目に `main: true` を書く (書いた項目だけが出る．ボタンの名前は label)．
+  主題の頁 (詳しい頁) には全部の資料を種類ごとに並べる: スライド (slides・handout)，解説 (report・report-pdf)，デモ (demo．label の「デモ: 」は外す)，
+  そのほか，関連 (もとの講演・論文)．
 - 検査 (check.py): `kind` は talk・intro・paper (と lectures の course・book)．intro・paper は items が要る．`paper` には url か doi．
   `related` の主題が公開側に無ければ警告．
 

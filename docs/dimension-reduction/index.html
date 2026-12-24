@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="oxq-pages (Hugo)">
-<meta name="robots" content="noindex, nofollow">
+
 <title>次元縮約とデータの視覚化 — 講演資料</title>
 <style>:root{--bg:#fbfbf8;--fg:#1f2a28;--muted:#5f6b68;--line:#d9dfdc;--accent:#2f7d6b;--chip:#eaf3f0}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141917;--fg:#e4ebe8;--muted:#9aa7a3;--line:#2c3532;--accent:#6cc3ab;--chip:#1f2b27}}
@@ -94,6 +94,16 @@ article.course .nolink{color:var(--fg)}
 .plist>[hidden],.plist-more[hidden]{display:none!important}
 .plist-filter{display:block;width:100%;max-width:22rem;margin:.3rem 0 .4rem;padding:.35rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:.9rem}
 p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
+/* 研究紹介・論文解説の一覧の 1 項目 (2026-12-25): 1 行目に題・札・副題と主な資料，2 行目に更新・もとの講演・資料の数を小さく */
+article.intro-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1rem 1rem;align-items:center;padding:.45rem 0 .45rem .9rem;border-left:5px solid var(--c);border-bottom:1px solid var(--line);margin-top:.3rem}
+article.intro-row h3{margin:0;font-size:1rem;display:inline}article.intro-row h3 a{color:var(--fg);text-decoration:none}article.intro-row h3 a:hover{text-decoration:underline}
+article.intro-row .sub{margin-left:.6rem;color:var(--muted);font-size:.85rem}
+article.intro-row .links{margin:0}
+article.intro-row .links a{color:var(--ct,color-mix(in srgb,var(--c) 78%,#000));background:color-mix(in srgb,var(--c) 10%,var(--bg))}
+article.intro-row .ev{grid-column:1/-1;margin:0;font-size:.78rem;color:var(--muted)}article.intro-row .ev a{color:inherit}
+@media (max-width:640px){article.intro-row{grid-template-columns:1fr}article.intro-row .sub{display:block;margin:0}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) article.intro-row .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}}
+:root[data-theme=dark] article.intro-row .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}
 </style>
 <script>try{var t=localStorage.getItem("colorscheme")||localStorage.getItem("oxq-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
@@ -104,10 +114,12 @@ p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
 <p>距離・近傍・確率から見た埋め込みの方法</p>
 </header>
 <p class="abs">高次元のデータを低次元に埋め込んで視覚化する方法を， 何を保存するか (分散・距離・近傍・確率・再構成) の立場から整理し， PCA と多次元尺度構成法から t-SNE・UMAP・自己符号化器までを比べる． デモはブラウザで動き，方法と評価の指標を切り替えて比べられる．</p>
-<h2 class="sec">資料</h2>
-<ul class="links"><li><a href="talk/dimension-reduction.html">スライド</a></li><li><a href="talk/dimension-reduction-handout.pdf">配布用 PDF</a></li><li><a href="report/dimension-reduction-companion.html">解説</a></li><li><a href="report/dimension-reduction-companion.pdf">解説 (PDF)</a></li><li><a href="demo/lab.html">デモ (次元縮約の比較)</a></li></ul>
+<h2 class="sec">スライド</h2>
+<ul class="links"><li><a href="talk/dimension-reduction.html">スライド</a></li><li><a href="talk/dimension-reduction-handout.pdf">配布用 PDF</a></li></ul><h2 class="sec">解説</h2>
+<ul class="links"><li><a href="report/dimension-reduction-companion.html">解説</a></li><li><a href="report/dimension-reduction-companion.pdf">解説 (PDF)</a></li></ul><h2 class="sec">デモ</h2>
+<ul class="links"><li><a href="demo/lab.html">デモ (次元縮約の比較)</a></li></ul>
 
-<p class="small">更新 2026-12-23　資料: <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.ja">CC BY-NC 4.0</a></p>
+<p class="small">更新 2026-12-25　資料: <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.ja">CC BY-NC 4.0</a></p>
 
 <footer>資料は CC BY-NC 4.0，コードは MIT (README)．<br>この頁は Hugo (テーマ oxq-pages) が meta.yml から作る．</footer>
 </main>

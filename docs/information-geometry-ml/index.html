@@ -94,6 +94,16 @@ article.course .nolink{color:var(--fg)}
 .plist>[hidden],.plist-more[hidden]{display:none!important}
 .plist-filter{display:block;width:100%;max-width:22rem;margin:.3rem 0 .4rem;padding:.35rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:.9rem}
 p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
+/* 研究紹介・論文解説の一覧の 1 項目 (2026-12-25): 1 行目に題・札・副題と主な資料，2 行目に更新・もとの講演・資料の数を小さく */
+article.intro-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1rem 1rem;align-items:center;padding:.45rem 0 .45rem .9rem;border-left:5px solid var(--c);border-bottom:1px solid var(--line);margin-top:.3rem}
+article.intro-row h3{margin:0;font-size:1rem;display:inline}article.intro-row h3 a{color:var(--fg);text-decoration:none}article.intro-row h3 a:hover{text-decoration:underline}
+article.intro-row .sub{margin-left:.6rem;color:var(--muted);font-size:.85rem}
+article.intro-row .links{margin:0}
+article.intro-row .links a{color:var(--ct,color-mix(in srgb,var(--c) 78%,#000));background:color-mix(in srgb,var(--c) 10%,var(--bg))}
+article.intro-row .ev{grid-column:1/-1;margin:0;font-size:.78rem;color:var(--muted)}article.intro-row .ev a{color:inherit}
+@media (max-width:640px){article.intro-row{grid-template-columns:1fr}article.intro-row .sub{display:block;margin:0}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) article.intro-row .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}}
+:root[data-theme=dark] article.intro-row .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}
 </style>
 <script>try{var t=localStorage.getItem("colorscheme")||localStorage.getItem("oxq-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>

@@ -94,6 +94,16 @@ article.course .nolink{color:var(--fg)}
 .plist>[hidden],.plist-more[hidden]{display:none!important}
 .plist-filter{display:block;width:100%;max-width:22rem;margin:.3rem 0 .4rem;padding:.35rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:.9rem}
 p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
+/* 研究紹介・論文解説の一覧の 1 項目 (2026-12-25): 1 行目に題・札・副題と主な資料，2 行目に更新・もとの講演・資料の数を小さく */
+article.intro-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1rem 1rem;align-items:center;padding:.45rem 0 .45rem .9rem;border-left:5px solid var(--c);border-bottom:1px solid var(--line);margin-top:.3rem}
+article.intro-row h3{margin:0;font-size:1rem;display:inline}article.intro-row h3 a{color:var(--fg);text-decoration:none}article.intro-row h3 a:hover{text-decoration:underline}
+article.intro-row .sub{margin-left:.6rem;color:var(--muted);font-size:.85rem}
+article.intro-row .links{margin:0}
+article.intro-row .links a{color:var(--ct,color-mix(in srgb,var(--c) 78%,#000));background:color-mix(in srgb,var(--c) 10%,var(--bg))}
+article.intro-row .ev{grid-column:1/-1;margin:0;font-size:.78rem;color:var(--muted)}article.intro-row .ev a{color:inherit}
+@media (max-width:640px){article.intro-row{grid-template-columns:1fr}article.intro-row .sub{display:block;margin:0}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) article.intro-row .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}}
+:root[data-theme=dark] article.intro-row .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}
 </style>
 <script>try{var t=localStorage.getItem("colorscheme")||localStorage.getItem("oxq-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
@@ -144,45 +154,30 @@ p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
 <h2 class="sec">研究紹介・論文解説</h2>
 <p class="small note-sec">大学院の講義・模擬講義などで使うスライド．講演の拡張版と論文の解説 (加筆していく資料)．</p>
 <div class="plist">
-<article id="online-learning" class="course row intro" style="--c:#2f7d6b">
-<div class="main">
-<h2><a href="online-learning/">オンライン学習の統計的解析</a><span class="tag">研究紹介</span></h2>
-<p class="sub">最適な確率的勾配と準最適な確率的勾配</p>
-<p class="ev">更新 2026-12-25</p>
-</div>
-<div class="side">
-<ul class="links"><li><a href="online-learning/talk/online-learning.html">スライド</a></li><li><a href="online-learning/talk/online-learning-handout.pdf">配布用 PDF</a></li><li><a href="online-learning/report/online-learning-companion.html">解説</a></li><li><a href="online-learning/report/online-learning-companion.pdf">解説 (PDF)</a></li><li><a href="online-learning/demo/online-learning.html">デモ: オンライン学習</a></li><li><a href="online-learning/demo/gradient-methods.html">デモ: 勾配法の比べ方</a></li><li><a href="online-learning/demo/elo-rating.html">デモ: Elo rating</a></li><li><a href="online-learning/talk/online-learning-beamer-en.pdf">元の英語のスライド (beamer，PDF)</a></li></ul>
-</div>
+<article id="dimension-reduction" class="intro-row" style="--c:#2f7d6b">
+<div class="ttl"><h3><a href="dimension-reduction/">次元縮約とデータの視覚化</a></h3><span class="tag">研究紹介</span><span class="sub">距離・近傍・確率から見た埋め込みの方法</span></div>
+<ul class="links"><li><a href="dimension-reduction/talk/dimension-reduction.html">スライド</a></li><li><a href="dimension-reduction/report/dimension-reduction-companion.html">解説</a></li></ul>
+<p class="ev">更新 2026-12-25　資料 5 件 (デモ 1) は <a href="dimension-reduction/">詳しい頁</a></p>
 </article>
-<article id="universal-approximation" class="course row intro" style="--c:#2f7d6b">
-<div class="main">
-<h2><a href="universal-approximation/">神経回路網の万能性</a><span class="tag">研究紹介</span></h2>
-<p class="sub">積分表現と近似の精度</p>
-<p class="ev">更新 2026-12-25</p>
-</div>
-<div class="side">
-<ul class="links"><li><a href="universal-approximation/talk/universal-approximation.html">スライド</a></li><li><a href="universal-approximation/talk/universal-approximation-handout.pdf">配布用 PDF</a></li><li><a href="universal-approximation/report/universal-approximation-companion.html">解説</a></li><li><a href="universal-approximation/report/universal-approximation-companion.pdf">解説 (PDF)</a></li><li><a href="universal-approximation/demo/random-coding.html">デモ: 積分表現と有限個の素子</a></li><li><a href="universal-approximation/demo/ridge-functions.html">デモ: 畝状関数</a></li><li><a href="universal-approximation/talk/universal-approximation-beamer-en.pdf">元の英語のスライド (beamer，PDF)</a></li></ul>
-</div>
+<article id="online-learning" class="intro-row" style="--c:#2f7d6b">
+<div class="ttl"><h3><a href="online-learning/">オンライン学習の統計的解析</a></h3><span class="tag">研究紹介</span><span class="sub">最適な確率的勾配と準最適な確率的勾配</span></div>
+<ul class="links"><li><a href="online-learning/talk/online-learning.html">スライド</a></li><li><a href="online-learning/report/online-learning-companion.html">解説</a></li></ul>
+<p class="ev">更新 2026-12-25　資料 8 件 (デモ 3) は <a href="online-learning/">詳しい頁</a></p>
 </article>
-<article id="llm-atlas-ext" class="course row intro" style="--c:#2f7d6b">
-<div class="main">
-<h2><a href="llm-atlas-ext/">大規模言語モデルの地図 (拡張版)</a><span class="tag">研究紹介</span></h2>
-<p class="sub">言語モデルを確率分布の族として並べる</p>
-<p class="ev">更新 2026-12-09</p>
-</div>
-<div class="side">
-<ul class="links"><li><a href="llm-atlas-ext/talk/llm-atlas-ext.html">スライド</a></li><li><a href="llm-atlas-ext/talk/llm-atlas-ext-handout.pdf">配布用 PDF</a></li><li><a href="llm-atlas-ext/report/llm-atlas-ext-companion.html">解説</a></li><li><a href="llm-atlas-ext/report/llm-atlas-ext-companion.pdf">解説 (PDF)</a></li><li><a href="llm-atlas-ext/demo/atlas.html?set=akatsuka-100">デモ (100 個の LLM の地図)</a></li><li><a href="llm-atlas/">もとの講演</a></li></ul>
-</div>
+<article id="universal-approximation" class="intro-row" style="--c:#2f7d6b">
+<div class="ttl"><h3><a href="universal-approximation/">神経回路網の万能性</a></h3><span class="tag">研究紹介</span><span class="sub">積分表現と近似の精度</span></div>
+<ul class="links"><li><a href="universal-approximation/talk/universal-approximation.html">スライド</a></li><li><a href="universal-approximation/report/universal-approximation-companion.html">解説</a></li></ul>
+<p class="ev">更新 2026-12-25　資料 7 件 (デモ 2) は <a href="universal-approximation/">詳しい頁</a></p>
 </article>
-<article id="physics-informed-ml-ext" class="course row intro" style="--c:#2f7d6b">
-<div class="main">
-<h2><a href="physics-informed-ml-ext/">物理を組み込む機械学習 (拡大版)</a><span class="tag">研究紹介</span></h2>
-<p class="sub">データ・正則化・仮説空間に物理を入れる</p>
-<p class="ev">更新 2026-12-09</p>
-</div>
-<div class="side">
-<ul class="links"><li><a href="physics-informed-ml-ext/talk/physics-informed-ml-ext.html">スライド</a></li><li><a href="physics-informed-ml-ext/talk/physics-informed-ml-ext-handout.pdf">配布用 PDF</a></li><li><a href="physics-informed-ml-ext/report/physics-informed-ml-ext-companion.html">解説</a></li><li><a href="physics-informed-ml-ext/report/physics-informed-ml-ext-companion.pdf">解説 (PDF)</a></li><li><a href="physics-informed-ml-ext/demo/clothoid-pinn.html">デモ</a></li><li><a href="physics-informed-ml-ext/demo/fast-solve.html">デモ (条件付き PINN と作用素学習)</a></li><li><a href="physics-informed-ml-ext/report/physics-informed-ml-ext-references.html">文献ガイド (解説文で引いた文献の解説)</a></li><li><a href="physics-informed-ml/">もとの講演</a></li></ul>
-</div>
+<article id="llm-atlas-ext" class="intro-row" style="--c:#2f7d6b">
+<div class="ttl"><h3><a href="llm-atlas-ext/">大規模言語モデルの地図 (拡張版)</a></h3><span class="tag">研究紹介</span><span class="sub">言語モデルを確率分布の族として並べる</span></div>
+<ul class="links"><li><a href="llm-atlas-ext/talk/llm-atlas-ext.html">スライド</a></li><li><a href="llm-atlas-ext/report/llm-atlas-ext-companion.html">解説</a></li></ul>
+<p class="ev">更新 2026-12-09　もとの講演 <a href="llm-atlas/">大規模言語モデルの地図</a>　資料 5 件 (デモ 1) は <a href="llm-atlas-ext/">詳しい頁</a></p>
+</article>
+<article id="physics-informed-ml-ext" class="intro-row" style="--c:#2f7d6b">
+<div class="ttl"><h3><a href="physics-informed-ml-ext/">物理を組み込む機械学習 (拡大版)</a></h3><span class="tag">研究紹介</span><span class="sub">データ・正則化・仮説空間に物理を入れる</span></div>
+<ul class="links"><li><a href="physics-informed-ml-ext/talk/physics-informed-ml-ext.html">スライド</a></li><li><a href="physics-informed-ml-ext/report/physics-informed-ml-ext-companion.html">解説</a></li></ul>
+<p class="ev">更新 2026-12-09　もとの講演 <a href="physics-informed-ml/">物理を組み込む機械学習</a>　資料 7 件 (デモ 2) は <a href="physics-informed-ml-ext/">詳しい頁</a></p>
 </article>
 </div>
 

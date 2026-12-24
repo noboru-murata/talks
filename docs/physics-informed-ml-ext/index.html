@@ -94,6 +94,16 @@ article.course .nolink{color:var(--fg)}
 .plist>[hidden],.plist-more[hidden]{display:none!important}
 .plist-filter{display:block;width:100%;max-width:22rem;margin:.3rem 0 .4rem;padding:.35rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit;font-size:.9rem}
 p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
+/* 研究紹介・論文解説の一覧の 1 項目 (2026-12-25): 1 行目に題・札・副題と主な資料，2 行目に更新・もとの講演・資料の数を小さく */
+article.intro-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.1rem 1rem;align-items:center;padding:.45rem 0 .45rem .9rem;border-left:5px solid var(--c);border-bottom:1px solid var(--line);margin-top:.3rem}
+article.intro-row h3{margin:0;font-size:1rem;display:inline}article.intro-row h3 a{color:var(--fg);text-decoration:none}article.intro-row h3 a:hover{text-decoration:underline}
+article.intro-row .sub{margin-left:.6rem;color:var(--muted);font-size:.85rem}
+article.intro-row .links{margin:0}
+article.intro-row .links a{color:var(--ct,color-mix(in srgb,var(--c) 78%,#000));background:color-mix(in srgb,var(--c) 10%,var(--bg))}
+article.intro-row .ev{grid-column:1/-1;margin:0;font-size:.78rem;color:var(--muted)}article.intro-row .ev a{color:inherit}
+@media (max-width:640px){article.intro-row{grid-template-columns:1fr}article.intro-row .sub{display:block;margin:0}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) article.intro-row .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}}
+:root[data-theme=dark] article.intro-row .links a{color:color-mix(in srgb,var(--c) 70%,#fff);background:color-mix(in srgb,var(--c) 18%,var(--bg))}
 </style>
 <script>try{var t=localStorage.getItem("colorscheme")||localStorage.getItem("oxq-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 </head>
@@ -104,8 +114,11 @@ p.note-sec{margin:.2rem 0 .4rem;color:var(--muted)}
 <p>データ・正則化・仮説空間に物理を入れる</p>
 </header>
 <p class="abs">物理の知識を学習に組み込む機械学習 (PIML) を，道路の曲線 (クロソイド) の設計を題材にした 8 つの問題を順に解きながら紹介し， 罰則で課す PINN から構造で満たす積分層，条件から解への写像を学ぶ作用素学習までの道具がどこでなぜ要るかを，損失関数の具体形と数値実験で示す． そのうえで，データ・正則化・仮説空間という古典的な学習の枠組みの拡張として 3 つのバイアスを整理し， それぞれの技術を元の提案の論文の問題 (多忠実度，対称性，Burgers 方程式，L 字の領域，振り子，作用素学習) の小さな再現とともに解説する． 2026-10-19 の学外の講演を，例題を先に置く構成に組み替えて補ったもの．</p>
-<h2 class="sec">資料</h2>
-<ul class="links"><li><a href="talk/physics-informed-ml-ext.html">スライド</a></li><li><a href="talk/physics-informed-ml-ext-handout.pdf">配布用 PDF</a></li><li><a href="report/physics-informed-ml-ext-companion.html">解説</a></li><li><a href="report/physics-informed-ml-ext-companion.pdf">解説 (PDF)</a></li><li><a href="demo/clothoid-pinn.html">デモ</a></li><li><a href="demo/fast-solve.html">デモ (条件付き PINN と作用素学習)</a></li><li><a href="report/physics-informed-ml-ext-references.html">文献ガイド (解説文で引いた文献の解説)</a></li><li><a href="../physics-informed-ml/">もとの講演</a></li></ul>
+<h2 class="sec">スライド</h2>
+<ul class="links"><li><a href="talk/physics-informed-ml-ext.html">スライド</a></li><li><a href="talk/physics-informed-ml-ext-handout.pdf">配布用 PDF</a></li></ul><h2 class="sec">解説</h2>
+<ul class="links"><li><a href="report/physics-informed-ml-ext-companion.html">解説</a></li><li><a href="report/physics-informed-ml-ext-companion.pdf">解説 (PDF)</a></li><li><a href="report/physics-informed-ml-ext-references.html">文献ガイド (解説文で引いた文献の解説)</a></li></ul><h2 class="sec">デモ</h2>
+<ul class="links"><li><a href="demo/clothoid-pinn.html">デモ</a></li><li><a href="demo/fast-solve.html">デモ (条件付き PINN と作用素学習)</a></li></ul><h2 class="sec">関連</h2>
+<ul class="links"><li><a href="../physics-informed-ml/">もとの講演: 物理を組み込む機械学習</a></li></ul>
 
 <p class="small">更新 2026-12-09　資料: <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.ja">CC BY-NC 4.0</a></p>
 
