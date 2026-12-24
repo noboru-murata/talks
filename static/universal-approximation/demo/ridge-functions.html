@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>畝状関数とその重ね合わせ</title>
+<!--
+  2 次元の畝状関数 η(a·x - b) と，いろいろな向きの畝状関数の平均で局在した山を作る様子．
+  山 exp(-|x|²/2) = 向き e のについての g(e·x) の平均，g(z) = ∫_0^∞ r exp(-r²/2) cos(rz) dr (検算は code/check_ridgelet.py の 5)．
+  場面: one 1 つの素子，sum 重ね合わせ
+  共通の部品 (見た目・URL・上の帯・キー・頁送りの段) は印 (@common … begin / end) の間に写してあり，手で直さない (oxq-demo-sync.py で写し直す)．
+  URL の ? か # で指定 (& で並べる): scenes=a,b (頁送りの場面の並び)，mode=場面，embed，theme=light|dark，accent=704E9D，bg=F6F3F8，autoplay
+  キー: 空白 再生/停止，→ 1 歩，r 最初から，数字 場面
+-->
+<style>
+/* @common demo.css begin (原本は ox-quarto の demo/demo.css．ここは直さない) */
+/* 講演・講義のデモの共通の見た目 (2026-12-23)．原本は ox-quarto の _quarto/demo/demo.css．
+   デモの html へは python3 _quarto/bin/oxq-demo-sync.py <デモのフォルダ> で写す (html の中の写しは直さない)．決まりは _quarto/demo/README.md．
+   色は CSS の変数だけ (--s1 … --s8 は系列の色．何に使うかは講演ごとに決める)．明暗は <html data-theme> だけで決まる (OS の設定には従わない) */
+:root {
+  color-scheme: light;
+  --bg-light: #f4f3f0; --surface-0: var(--bg-light); --surface-1: #fcfcfb; --surface-2: #efeeea;
+  --line: #dddbd5; --grid: #e9e7e2;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7c7b76;
+  --accent: #2a78d6;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --mesh: #8fb3e6; --mesh-fill: rgba(42,120,214,0.07); --contour: #b9b7b0;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121211; --surface-1: #1a1a19; --surface-2: #242422;
+  --line: #34332f; --grid: #2a2a27;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+  --accent: #3987e5;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --mesh: #3f6aa6; --mesh-fill: rgba(57,135,229,0.10); --contour: #4a4945;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--surface-0); }
+body { color: var(--text-primary); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif; }
+/* 16:9 の固定の版面 (1280×720) を窓に合わせて拡大・縮小する (スライドの iframe 用)．縦長の窓では上下に余白 */
+#app { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0;
+  display: grid; grid-template-rows: auto 1fr; background: var(--surface-0); }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-1); }
+header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+header .grow { flex: 1; }
+button, select, input[type=number] { font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+button { cursor: pointer; }
+button:hover { background: var(--surface-2); }
+button.on { border-color: var(--accent); color: var(--accent); }
+.seg { display: inline-flex; flex-wrap: wrap; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button.on { position: relative; z-index: 1; }
+main { display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
+aside { border-right: 1px solid var(--line); background: var(--surface-1); overflow-y: auto; padding: 12px 14px; min-height: 0; }
+aside h2 { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 14px 0 6px; letter-spacing: .04em; }
+aside h2:first-child { margin-top: 0; }
+.muted { color: var(--text-muted); font-size: 12px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface-1); font-size: 13px; }
+.legend .item { display: flex; align-items: center; gap: 6px; padding: 1px 0; font-size: 12px; }
+.legend .item.off { opacity: .4; }
+.legend .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+#panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; }
+.pane { display: grid; grid-template-rows: auto 1fr; background: var(--surface-1); min-width: 0; min-height: 0; position: relative; }
+.pane .bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; min-height: 35px; }
+.pane .bar .name { font-weight: 600; font-size: 13px; margin-right: 4px; }
+.pane .bar .grow { flex: 1; }
+.pane .bar button { padding: 1px 6px; font-size: 12px; }
+.plot { min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
+.plot canvas { display: block; width: 100%; flex: 1; min-height: 0; touch-action: none; }
+body.embed header h1, body.embed #hKeys, body.embed #keys { display: none; }      /* 埋め込みでは題とキーの欄を出さない (→ と空白は頁送りになる) */
+/* 左の欄の手法の一覧 (選べる凡例) とスライダー */
+.methods .item { display: grid; grid-template-columns: 16px 10px 1fr; gap: 6px; align-items: center; padding: 1px 0; font-size: 12px; cursor: pointer; user-select: none; }
+.methods .item .sw { width: 10px; height: 10px; border-radius: 50%; }
+.methods .item.focus .nm { font-weight: 600; }
+.methods .item.dead .nm { text-decoration: line-through; color: var(--text-muted); }
+.slider { display: grid; grid-template-columns: auto 1fr 3.2em; gap: 6px; align-items: center; font-size: 12px; color: var(--text-secondary); }
+.slider output { font-variant-numeric: tabular-nums; text-align: right; }
+.card, #info, #keys, #state { line-height: 1.6; }
+.card b { font-weight: 600; }
+/* @common demo.css end */
+/* このデモだけの指定 */
+#state { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 id="title">畝状関数とその重ね合わせ</h1>
+    <span class="seg" id="scenes"></span>
+    <span class="grow"></span>
+    <span class="row" id="ctrl"><button id="play"></button><button id="stepb"></button><button id="reset"></button>
+      <label class="muted row" style="gap:4px"><span id="lSpeed"></span><input id="speed" type="range" min="0.25" max="4" step="0.25" value="1" style="width:90px"></label></span>
+    <button id="themeBtn"></button>
+  </header>
+  <main id="main">
+    <aside>
+      <h2>場面</h2><div id="cap" class="card"></div>
+      <h2>凡例</h2><div id="legend" class="legend"></div>
+      <h2>今の状態</h2><div id="state"></div>
+      <h2>設定</h2><div id="info" class="muted"></div>
+      <h2 id="hKeys">キー</h2><div id="keys" class="muted"></div>
+    </aside>
+    <section id="panes">
+      <div class="pane">
+        <div class="bar"><span class="name" id="nL"></span><span class="muted" id="hL"></span><span class="grow"></span><span class="muted" id="tlabel"></span></div>
+        <div class="plot"><canvas id="left"></canvas></div>
+      </div>
+      <div class="pane">
+        <div class="bar"><span class="name" id="nR"></span><span class="muted" id="hR"></span></div>
+        <div class="plot"><canvas id="right"></canvas></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+"use strict";
+/* @common head.js begin (原本は ox-quarto の demo/head.js．ここは直さない) */
+// デモの共通の部品 (head): URL の指定・明暗・色・字．原本は ox-quarto の _quarto/demo/head.js (写すのは _quarto/bin/oxq-demo-sync.py)．決まりは _quarto/demo/README.md
+const HASH = new URLSearchParams([...new URLSearchParams(location.search), ...new URLSearchParams(location.hash.slice(1))]);   // ? でも # でもよい
+const LANG = HASH.get("lang") === "en" ? "en" : "ja";
+const tr = (ja, en) => LANG === "en" ? en : ja;
+const $ = id => document.getElementById(id);
+if (HASH.has("embed")) document.body.classList.add("embed");
+document.documentElement.dataset.theme = HASH.get("theme") === "dark" ? "dark" : "light";      // 既定は明 (OS のダークモードには従わない．スライドの明るい背景に合わせる)
+const hex = s => /^[0-9a-fA-F]{6}$/.test(s || "") ? "#" + s : null;
+if (hex(HASH.get("accent"))) document.documentElement.style.setProperty("--accent", hex(HASH.get("accent")));
+if (hex(HASH.get("bg"))) document.documentElement.style.setProperty("--bg-light", hex(HASH.get("bg")));
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const font = (px, weight) => `${weight ? weight + " " : ""}${Math.round(px)}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif`;   // canvas の字
+let SC = 1, playing = false, last = 0;      // SC: canvas の画素 / CSS の画素
+/* @common head.js end */
+const cL = $("left"), cR = $("right");
+function g2(c) { const g = c.getContext("2d"), w = c.width / SC, h = c.height / SC; g.setTransform(SC, 0, 0, SC, 0, 0); g.clearRect(0, 0, w, h); g.lineJoin = "round"; return [g, w, h]; }
+const hex2 = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const p = hex2(a), q = hex2(b); return `rgb(${p.map((v, i) => Math.round(v + (q[i] - v) * t))})`; };
+const signed = (v) => mix(css("--surface-1"), v >= 0 ? css("--s1") : css("--s2"), Math.min(1, Math.abs(v)));   // 正は青，負は橙
+
+// ---------------------------------------------------------------- 模型
+const L = 4, N = 44, TP = 2 * Math.PI, GA = Math.PI * (Math.sqrt(5) - 1) / 2;   // 向きは黄金比で散らす
+const Z = Array.from({ length: 1201 }, (_, i) => { const z = i / 100; let s = 0; for (let k = 0; k < 400; k++) { const r = (k + .5) * .02; s += r * Math.exp(-r * r / 2) * Math.cos(r * z) * .02; } return s; });
+const gz = z => { z = Math.abs(z) * 100; const i = Math.min(1199, Math.floor(z)); return Z[i] + (Z[i + 1] - Z[i]) * (z - i); };
+const grid = Array.from({ length: N + 1 }, (_, i) => -L + 2 * L * i / N);
+const field = fn => grid.map(y => grid.map(x => fn(x, y)));
+const NMAX = 60;
+const SCENES = [
+  { id: "one", name: "1 つの素子", T: 12, cap: "素子 1 個の出力 η(a·x − b)．a に直交する向きには一定で，畑の畝のような形になる．a の向き，閾値 b，a の大きさの順に動かす．", nL: "η(a·x − b)", hL: "", nR: "上から見た図", hR: "矢印は a の向き" },
+  { id: "sum", name: "重ね合わせ", T: NMAX, cap: "1 つ 1 つは無限に伸びる畝でも，いろいろな向きの平均を取ると遠くで打ち消し合い，局在した山が残る．", nL: "最後に足した畝状関数", hL: "", nR: "平均", hR: "" }];
+let scene = null, t = 0, acc = null, cnt = 0;
+function reset() { t = 0; cnt = 0; acc = field(() => 0); add(); }
+function add() { const th = cnt * GA, c = Math.cos(th), s = Math.sin(th); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) acc[j][i] += gz(c * grid[i] + s * grid[j]); cnt++; }
+function move(dt) { t = Math.max(0, Math.min(scene.T, t + dt)); if (scene.id === "sum") while (cnt < Math.min(NMAX, 1 + Math.floor(t))) add(); }
+function setScene(id) { scene = SCENES.find(s => s.id === id) || SCENES[0]; $("cap").textContent = scene.cap; for (const k of ["nL", "hL", "nR", "hR"]) $(k).textContent = scene[k]; reset(); legend();
+  $("info").textContent = scene.id === "one" ? "入力は 2 次元．η(z) = exp(−z²/2)．" : "目的の関数は exp(−|x|²/2)．向きは円周に均等に散らす．"; }
+function legend() { $("legend").innerHTML = `<div class="item"><span class="sw" style="background:${css("--s1")}"></span>正の値</div><div class="item"><span class="sw" style="background:${css("--s2")}"></span>負の値</div>`; }
+const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+function param() { const th = .5 + Math.PI * ease(t / 5) * .75, b = 2.2 * Math.sin(Math.PI * 2 * ease((t - 5) / 3.5)) , r = 1 + 1.6 * ease((t - 8.5) / 3.5); return { th, b: b * r, r }; }
+// ---------------------------------------------------------------- 描画
+function mesh(c, F) { const [g, w, h] = g2(c), S = Math.min(w, h) * .098, cs = Math.cos(.62), sn = Math.sin(.62), P = (x, y, z) => { const u = x * cs - y * sn, v = x * sn + y * cs; return [w / 2 + S * u * 1.02, h * .60 - S * v * .52 - z * S * 3.1]; };
+  g.lineWidth = .6; g.strokeStyle = css("--text-muted");
+  for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--) { const v = (F[j][i] + F[j][i + 1] + F[j + 1][i] + F[j + 1][i + 1]) / 4; g.fillStyle = signed(v > 0 ? .12 + .8 * v : -.12 + 1.6 * v); g.beginPath();
+    [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].forEach(([p, q], k) => { const [X, Y] = P(grid[p], grid[q], F[q][p]); k ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.closePath(); g.fill(); g.stroke(); }
+  g.fillStyle = css("--text-secondary"); g.font = font(14); g.textAlign = "center"; let q = P(0, -L - .7, 0); g.fillText("x₁", q[0], q[1]); q = P(-L - .7, 0, 0); g.fillText("x₂", q[0], q[1]); }
+function topView(c, F, p) { const [g, w, h] = g2(c), s = Math.min(w, h) * .86 / (2 * L), X = x => w / 2 + s * x, Y = y => h / 2 - s * y;
+  const q = document.createElement("canvas"); q.width = q.height = N + 1; const u = q.getContext("2d");      // 格子の値を小さな画像にして滑らかに拡大する
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const v = F[N - j][i]; u.fillStyle = signed(v > 0 ? .9 * v : 1.8 * v); u.fillRect(i, j, 1, 1); }
+  g.imageSmoothingQuality = "high"; g.drawImage(q, X(-L), Y(L), 2 * L * s, 2 * L * s);
+  g.strokeStyle = css("--line"); g.lineWidth = 1; g.strokeRect(X(-L), Y(L), 2 * L * s, 2 * L * s);
+  if (p) { const c = Math.cos(p.th), n = Math.sin(p.th), q = p.b / p.r; g.save(); g.beginPath(); g.rect(X(-L), Y(L), 2 * L * s, 2 * L * s); g.clip(); g.strokeStyle = css("--text-secondary"); g.setLineDash([6, 5]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(q * c - 9 * n), Y(q * n + 9 * c)); g.lineTo(X(q * c + 9 * n), Y(q * n - 9 * c)); g.stroke(); g.restore();
+    const ex = p.r * c * 1.3, ey = p.r * n * 1.3; g.strokeStyle = g.fillStyle = css("--accent"); g.lineWidth = 3; g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(ex), Y(ey)); g.stroke();
+    g.beginPath(); g.moveTo(X(ex + .32 * c), Y(ey + .32 * n)); g.lineTo(X(ex - .16 * n), Y(ey + .16 * c)); g.lineTo(X(ex + .16 * n), Y(ey - .16 * c)); g.fill(); g.font = font(16, 700); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("a", X(ex + .65 * c), Y(ey + .65 * n)); } }
+function draw() { if (!scene) return;
+  if (scene.id === "one") { const p = param(), c = Math.cos(p.th) * p.r, s = Math.sin(p.th) * p.r, F = field((x, y) => Math.exp(-((c * x + s * y - p.b) ** 2) / 2)); mesh(cL, F); topView(cR, F, p);
+    $("tlabel").textContent = ""; $("state").innerHTML = `a の向き ${(p.th * 180 / Math.PI).toFixed(0)}°<br>a の大きさ ${p.r.toFixed(2)}<br>閾値 b ${(Math.round(p.b * 100) / 100 || 0).toFixed(2)}`; }
+  else { const th = (cnt - 1) * GA, c = Math.cos(th), s = Math.sin(th); mesh(cL, field((x, y) => gz(c * x + s * y))); const A = acc.map(r => r.map(v => v / cnt)); mesh(cR, A);
+    let e = 0; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) e = Math.max(e, Math.abs(A[j][i] - Math.exp(-(grid[i] ** 2 + grid[j] ** 2) / 2)));
+    $("tlabel").textContent = `${cnt} 個`; $("state").innerHTML = `足した数 ${cnt}<br>目的の山との最大の差 ${e.toFixed(3)}`; } }
+const DEMO = { scenes: SCENES, current: () => scene && scene.id, set: setScene, step() { move(scene.id === "one" ? .5 : 1); draw(); }, reset() { reset(); draw(); },
+  advance(dt) { move(dt * (scene.id === "one" ? 1.2 : 1 + t * .25)); if (t >= scene.T) stop(); }, finish() { move(1e9); }, finished: () => t >= scene.T, draw, recolor: legend };
+/* @common ui.js begin (原本は ox-quarto の demo/ui.js．ここは直さない) */
+// デモの共通の部品 (ui): 上の帯・キー・版面・頁送りの段．原本は ox-quarto の _quarto/demo/ui.js (写すのは _quarto/bin/oxq-demo-sync.py)．決まりは _quarto/demo/README.md
+// デモの側は，この前に const DEMO = { … } を用意する:
+//   scenes [{id, name}]   上の帯の左の並び (場面・問題)        current()  今の場面の id        set(id)  場面を選ぶ (最初の状態にする)
+//   step()  1 歩進めて描く    reset()  今の場面を最初から       advance(dt)  dt 秒 (速さを掛けた後) だけ進める．終わったら stop() を呼ぶ
+//   finished()  終わりまで進んだか      finish()  終わりまで一気に進める      draw()  描き直す
+//   省いてよいもの: unit 1 歩の呼び名 [和, 英]   note キーの欄に足す文   recolor()  明暗を替えたときに描く前にすること
+//                   onresize()  大きさが変わったときに描く前にすること   init(id)  最初の場面を選ぶとき set の代わりに呼ぶ
+function stop() { playing = false; $("play").textContent = tr("▶ 再生", "▶ play"); }
+function start() { if (playing) return; if (DEMO.finished()) DEMO.reset(); playing = true; last = performance.now(); $("play").textContent = tr("❚❚ 停止", "❚❚ pause"); requestAnimationFrame(loop); }
+function loop(now) { if (!playing) return; const dt = Math.min(0.05, (now - last) / 1000) * parseFloat($("speed").value); last = now;
+  DEMO.advance(dt); DEMO.draw(); if (playing) requestAnimationFrame(loop); }
+function resize() {              // 1280×720 の版面を窓に合わせて拡大・縮小する
+  const k = Math.min(innerWidth / 1280, innerHeight / 720);
+  $("app").style.transform = `translate(${(innerWidth - 1280 * k) / 2}px, ${(innerHeight - 720 * k) / 2}px) scale(${k})`;
+  SC = (window.devicePixelRatio || 1) * k;
+  for (const c of document.querySelectorAll("#panes canvas")) { c.width = Math.max(1, c.offsetWidth * SC); c.height = Math.max(1, c.offsetHeight * SC); }
+  if (DEMO.onresize) DEMO.onresize(); DEMO.draw();
+}
+const pick = id => { stop(); DEMO.set(id); markScene(); };
+function markScene() { document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.id === DEMO.current())); }
+const oneStep = () => { stop(); DEMO.step(); }, restart = () => { stop(); DEMO.reset(); };
+DEMO.scenes.forEach((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.dataset.id = s.id; b.onclick = () => pick(s.id); $("scenes").appendChild(b); });
+const UNIT = (DEMO.unit || ["歩", "step"])[LANG === "en" ? 1 : 0];
+$("stepb").textContent = tr("1 " + UNIT, UNIT); $("reset").textContent = tr("最初から", "reset"); $("lSpeed").textContent = tr("速さ", "speed"); $("themeBtn").textContent = tr("明暗", "light/dark");
+$("play").onclick = () => playing ? stop() : start(); $("stepb").onclick = oneStep; $("reset").onclick = restart;
+$("themeBtn").onclick = () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; if (DEMO.recolor) DEMO.recolor(); DEMO.draw(); };
+$("keys").textContent = tr(`空白: 再生・停止，→: 1 ${UNIT}，r: 最初から，1–${DEMO.scenes.length}: 場面．`, `space: play/pause, →: ${UNIT}, r: reset, 1–${DEMO.scenes.length}: scenes. `) + (DEMO.note || "");
+window.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === " ") { e.preventDefault(); playing ? stop() : start(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); oneStep(); }
+  else if (e.key === "r") restart();
+  else if (/^[1-9]$/.test(e.key) && DEMO.scenes[+e.key - 1]) pick(DEMO.scenes[+e.key - 1].id);
+});
+window.addEventListener("resize", resize);
+window.addEventListener("hashchange", () => location.reload());
+// 頁送りの段 (スライドの :steps t．embed-steps.js が window.demoSteps を使う)
+// 段 2k: 場面 k を最初の状態で出す，段 2k+1: 場面 k を再生する．戻るときは前の場面を終わりの状態で出す．場面の並びは scenes=a,b (無ければ mode)
+const STAGES = (HASH.get("scenes") || HASH.get("mode") || "").split(",").filter(id => DEMO.scenes.some(s => s.id === id));
+if (!STAGES.length) STAGES.push(DEMO.scenes[0].id);
+let stage = 0;
+function gotoStage(k, done) {
+  stop(); const id = STAGES[Math.floor(k / 2)]; stage = k;
+  if (DEMO.current() !== id) DEMO.set(id); else DEMO.reset();
+  markScene();
+  if (k % 2 === 1) { if (done) DEMO.finish(); else start(); }
+  DEMO.draw();
+}
+window.demoSteps = {
+  next() { if (stage + 1 >= 2 * STAGES.length) return false; gotoStage(stage + 1); return true; },
+  prev() { if (stage <= 0) return false; gotoStage(stage - 1, (stage - 1) % 2 === 1); return true; },
+  start() { gotoStage(0); }, end() { gotoStage(2 * STAGES.length - 1, true); },
+};
+(DEMO.init || DEMO.set)(STAGES[0]); markScene(); stop(); requestAnimationFrame(resize);
+if (HASH.has("autoplay")) { stage = 1; start(); }
+/* @common ui.js end */
+/* @common embed-steps.js begin (原本は ox-quarto の lib/embed-steps.js．ここは直さない) */
+/* embed-steps.js — デモ (html) の側: スライドに埋め込んだとき，スライドの頁送りで段を進める (2026-11-07)
+ *
+ * 使い方: デモの html の最後で読む (デモと一緒に置く．公開するデモが ox-quarto を指さないように写して使う)
+ *     <script src=embed-steps.js><\/script>    (この例は引用符なしで書く: デモの中に写したとき，公開の道具が参照と読まないように．2026-12-24)
+ *   デモは window.demoSteps = {next(), prev(), start(), end()} を用意する (next / prev は進めたら true，端なら false)．
+ *   スライドの側は #+begin_iframe :src "demo.html?embed" :steps t (_quarto/lib/iframe.lua と iframe-steps.html)．
+ *
+ * することは:
+ *   - 親 (スライド) から {channel: 'oxq-demo', type: 'step', dir} を受けたら ack を返して一段進め，進めなかったら {type: 'edge', dir} を返す
+ *     (親が頁を送る)．{type: 'enter', at: 'start' | 'end'} で最初か最後の段へ．読み込んだら {type: 'ready'}．
+ *   - 図の中をクリックしてキーの焦点がデモにあっても，→ ← (PageDown / PageUp，スペース) は同じ動き (端なら親に頁送りを頼む)．
+ *   - マウスがデモの外へ出たら，デモの焦点を外してキーの入力先を親 (スライド) に戻す (2026-12-03)．デモの中のボタンを押したあとも
+ *     space・→ で頁が送れる (:steps の無い iframe でも効く)．文字を打つ欄 (input の文字・数・textarea など) に焦点があるときは戻さない．
+ *   - ?embed で開いたときは <html> に class "embed" を付ける (帯やボタンを隠す CSS はデモの側で html.embed … と書く)．
+ *   - window.embedCaption(文) で図の上に一行の題の欄を出せる (段の題など．?embed のときだけ)．
+ * 埋め込まれていない (単独で開いた) ときは何もしない (embedCaption は何もしない関数)．
+ */
+(function () {
+  var CH = 'oxq-demo';
+  var embedded = window.parent && window.parent !== window;
+  var qp = new URLSearchParams(location.search);
+  var cap = null;
+  window.embedCaption = function (t) {
+    if (!qp.has('embed')) return;
+    if (!cap) {
+      var st = document.createElement('style');
+      st.textContent = 'html.embed .embed-cap { padding: 4px 14px 2px; font-size: 15px; font-weight: 600; opacity: 0.75;' +
+        ' white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }';
+      document.head.append(st);
+      cap = document.createElement('div'); cap.className = 'embed-cap';
+      document.body.prepend(cap);
+    }
+    cap.textContent = t || '';
+  };
+  if (qp.has('embed')) document.documentElement.classList.add('embed');
+  if (!embedded) return;
+  function api() { return window.demoSteps; }
+  function send(m) { m.channel = CH; try { parent.postMessage(m, '*'); } catch (e) {} }
+  function step(dir) {
+    var a = api(); if (!a) return;
+    var moved = dir === 'next' ? a.next() : a.prev();
+    if (!moved) send({ type: 'edge', dir: dir });
+  }
+  addEventListener('message', function (e) {
+    var d = e.data; if (!d || d.channel !== CH || e.source !== parent) return;
+    var a = api(); if (!a) return;
+    if (d.type === 'step') { send({ type: 'ack' }); step(d.dir); }
+    else if (d.type === 'enter') { if (d.at === 'end') a.end(); else a.start(); }
+  });
+  addEventListener('keydown', function (e) {
+    if (!api()) return;
+    if (e.target && e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    var k = e.key, dir = null;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') dir = 'next';
+    else if (k === 'ArrowLeft' || k === 'PageUp') dir = 'prev';
+    if (!dir) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    step(dir);
+  }, true);
+  // マウスがデモの外へ出たら入力先を親へ (文字を打つ欄にいるときは除く)
+  var TYPING = /^(text|search|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
+  function typing(el) {
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && TYPING.test((el.type || 'text').toLowerCase());
+  }
+  document.documentElement.addEventListener('mouseleave', function () {
+    var el = document.activeElement;
+    if (typing(el)) return;
+    try { if (el && el !== document.body && el.blur) el.blur(); } catch (e) {}
+    try { window.blur(); } catch (e) {}
+    try { parent.focus(); } catch (e) {}
+  });
+  if (document.readyState === 'complete') send({ type: 'ready' });
+  else addEventListener('load', function () { send({ type: 'ready' }); });
+})();
+/* @common embed-steps.js end */
+</script>
+</body>
+</html>

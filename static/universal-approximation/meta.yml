@@ -1,0 +1,39 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: 神経回路網の万能性
+subtitle: 積分表現と近似の精度
+kind: intro
+lang: ja
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: '三層の神経回路網がどのような関数をどのくらいの精度で近似できるかを， 畝状関数による積分表現 (リッジレット変換) から説明する． 有限個の素子による近似誤差が素子の数に反比例する条件と，関数の滑らかさとの関係を見る． ReLU のような有界でない活性化関数への拡張にも触れる．元になった英語のスライドも添えた．
+
+  '
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: talk/universal-approximation.html
+  label: スライド
+- kind: handout
+  path: talk/universal-approximation-handout.pdf
+  label: 配布用 PDF
+- kind: report
+  path: report/universal-approximation-companion.html
+  label: 解説
+- kind: report-pdf
+  path: report/universal-approximation-companion.pdf
+  label: 解説 (PDF)
+- kind: demo
+  path: demo/random-coding.html
+  label: 'デモ: 積分表現と有限個の素子'
+- kind: demo
+  path: demo/ridge-functions.html
+  label: 'デモ: 畝状関数'
+- kind: slides
+  path: talk/universal-approximation-beamer-en.pdf
+  label: 元の英語のスライド (beamer，PDF)
+id: universal-approximation
+updated: 2026-12-25
