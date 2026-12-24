@@ -1,0 +1,42 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: オンライン学習の統計的解析
+subtitle: 最適な確率的勾配と準最適な確率的勾配
+kind: intro
+lang: ja
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: '観測を 1 つ受け取るたびにパラメタを更新するオンライン学習 (確率的勾配法) を，統計的な漸近理論から解説する． 勾配に掛ける行列を計量・座標・2 次のモデルの見方で整理し，学習率を Hessian の逆に基づいて設計すれば， オンライン学習はバッチ学習と同じ漸近的な精度に達することを示す． 応用として，更新する変数を制限した準最適な更新と，そのレーティング (Elo rating) への利用を扱う． 元になった英語のスライドも添えた．
+
+  '
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: talk/online-learning.html
+  label: スライド
+- kind: handout
+  path: talk/online-learning-handout.pdf
+  label: 配布用 PDF
+- kind: report
+  path: report/online-learning-companion.html
+  label: 解説
+- kind: report-pdf
+  path: report/online-learning-companion.pdf
+  label: 解説 (PDF)
+- kind: demo
+  path: demo/online-learning.html
+  label: 'デモ: オンライン学習'
+- kind: demo
+  path: demo/gradient-methods.html
+  label: 'デモ: 勾配法の比べ方'
+- kind: demo
+  path: demo/elo-rating.html
+  label: 'デモ: Elo rating'
+- kind: slides
+  path: talk/online-learning-beamer-en.pdf
+  label: 元の英語のスライド (beamer，PDF)
+id: online-learning
+updated: 2026-12-24
