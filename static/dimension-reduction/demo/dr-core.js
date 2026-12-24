@@ -1,7 +1,7 @@
 /* dr-core.js — 次元縮約のデモ (lab.html) の計算の部分 (2026-12-10)
  *
  * ブラウザでも Node でも動く (外部のライブラリなし)．データの生成，距離，固有値の計算，
- * 各手法 (PCA，カーネル PCA，古典的 MDS，SMACOF，Sammon，非計量 MDS，Isomap，LLE，Laplacian 固有写像，
+ * 各手法 (PCA，カーネル PCA，古典的 MDS，SMACOF，Sammon，非計量 MDS (Kruskal と Taguchi–Oono)，Isomap，LLE，Laplacian 固有写像，
  * 拡散写像，t-SNE，UMAP，自己符号化器) と評価の指標 (近傍の一致，trustworthiness，continuity，順位相関，stress)．
  * 各手法は { snaps: [Y, …], Y, info } を返す．Y は n × 2 の配列の配列．反復のある手法は途中の配置を snaps に残す．
  * SMACOF・Sammon・非計量 MDS・t-SNE・測地距離・拡散の距離は llm_atlas の demo/mds.html の実装を写して手を入れた．
@@ -264,6 +264,69 @@ DR.nmds = function (D, Y0, opt) {
     Y = guttman(Y, T); if (t % 2 === 1 || t === iters - 1) snaps.push(Y);
   }
   return { Y, snaps, info: {} };
+};
+
+// 順位 (大きい方から 0, 1, …)．値と番号を 1 つの数に詰めて数の並べ替え 1 回で求める (同じ値は番号の順)
+function ranksDesc(v, out) {
+  const M = v.length, SH = 524288; let mx = 0;
+  for (let i = 0; i < M; i++) if (v[i] > mx) mx = v[i];
+  const key = new Float64Array(M), q = 8589934591 / (mx || 1);
+  for (let i = 0; i < M; i++) key[i] = Math.floor((mx - v[i]) * q) * SH + i;
+  key.sort();
+  for (let k = 0; k < M; k++) out[key[k] % SH] = k;
+  return out;
+}
+// Kendall の K = Σ_{α<β} sign[(a_α − a_β)(b_α − b_β)] (一致 − 不一致)．a で並べて b の転倒数を併合整列で数える (O(M log M))
+DR.kendallK = function (a, b) {
+  const M = a.length, ra = ranksDesc(a, new Uint32Array(M));
+  let arr = new Float64Array(M), tmp = new Float64Array(M), inv = 0;
+  for (let i = 0; i < M; i++) arr[M - 1 - ra[i]] = b[i];   // a の小さい順に b を並べる
+  for (let w = 1; w < M; w *= 2) {
+    for (let lo = 0; lo < M; lo += 2 * w) {
+      const mid = Math.min(lo + w, M), hi = Math.min(lo + 2 * w, M); let i = lo, j = mid, k = lo;
+      while (i < mid && j < hi) { if (arr[i] <= arr[j]) tmp[k++] = arr[i++]; else { tmp[k++] = arr[j++]; inv += mid - i; } }
+      while (i < mid) tmp[k++] = arr[i++]; while (j < hi) tmp[k++] = arr[j++];
+    }
+    [arr, tmp] = [tmp, arr];
+  }
+  return M * (M - 1) / 2 - 2 * inv;
+};
+// 正しく置けた点の数の見積もり N' ≈ √(2 (2K)^{1/2}) (Taguchi–Oono 2005)
+DR.effectiveN = function (D, Y) {
+  const n = D.length, a = [], b = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { a.push(D[i][j]); b.push(Math.hypot(Y[i][0] - Y[j][0], Y[i][1] - Y[j][1])); }
+  const K = DR.kendallK(Float64Array.from(a), Float64Array.from(b));
+  return { K, nprime: K > 0 ? Math.min(n, Math.sqrt(2 * Math.sqrt(2 * K))) : 0 };
+};
+// 順位を直接比べる非計量 MDS (Taguchi–Oono 2005 の付録 1)．単調回帰の値を使わない．
+// n: 非類似度の大きい方からの順位，T: 地図の距離の順位．C = T − n として δx_i = s Σ_j C_ij (x_i − x_j)/|x_i − x_j|，各段で Σ|x_i|² = 1．
+// 位置エネルギー Δ = Σ C² が十分小さくなるまで (ここでは決めた回数)．s = step × N⁻³ (論文は step = 0.1．デモの既定は 0.3 と 80 回．0.1 なら 200 回ほどで同じ所に収まる)
+DR.tonmds = function (D, Y0, opt) {
+  const n = D.length, iters = opt.iters || 80, step = opt.step || .3, s = step / (n * n * n);
+  const I = [], J = [], dv = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { I.push(i); J.push(j); dv.push(D[i][j]); }
+  const M = I.length, nr = ranksDesc(Float64Array.from(dv), new Uint32Array(M)), T = new Uint32Array(M), L = new Float64Array(M);
+  let Y;
+  if (opt.init === 'pca') Y = Y0.map(p => p.slice());
+  else { const r = mulberry32(opt.seed || 1); Y = Array.from({ length: n }, () => [r() - .5, r() - .5]); }
+  const norm = Y => { const c = center2(Y); let t = 0; c.forEach(y => { t += y[0] * y[0] + y[1] * y[1]; }); t = Math.sqrt(t) || 1; return c.map(y => [y[0] / t, y[1] / t]); };
+  Y = norm(Y); const snaps = [Y]; const deltas = [];
+  for (let t = 0; t < iters; t++) {
+    for (let m = 0; m < M; m++) L[m] = Math.hypot(Y[I[m]][0] - Y[J[m]][0], Y[I[m]][1] - Y[J[m]][1]) || 1e-12;
+    ranksDesc(L, T);
+    const F = Y.map(() => [0, 0]); let del = 0;
+    for (let m = 0; m < M; m++) {
+      const C = T[m] - nr[m]; if (!C) continue; del += C * C;
+      const i = I[m], j = J[m], ux = (Y[i][0] - Y[j][0]) / L[m], uy = (Y[i][1] - Y[j][1]) / L[m];
+      F[i][0] += C * ux; F[i][1] += C * uy; F[j][0] -= C * ux; F[j][1] -= C * uy;
+    }
+    Y = norm(Y.map((y, i) => [y[0] + s * F[i][0], y[1] + s * F[i][1]]));
+    deltas.push(del);
+    if (t % 4 === 3 || t === iters - 1) snaps.push(Y);
+  }
+  // Δ を独立な順位の場合の期待値 (M³ − M)/6 で割った値 (0 なら完全に一致．1 なら無相関と同じ程度)
+  const e = DR.effectiveN(D, Y);
+  return { Y, snaps, info: { delta: deltas[deltas.length - 1] / ((M * M * M - M) / 6), K: e.K, nprime: e.nprime } };
 };
 
 // ============================================================ 近傍のグラフを使う方法
@@ -577,6 +640,7 @@ DR.METHODS = {
   smacof:  { name: '計量 MDS (SMACOF)', group: '距離', params: [['iters', '反復', 100, 10, 300, 10]] },
   sammon:  { name: 'Sammon 写像', group: '距離', params: [['iters', '反復', 100, 10, 300, 10]] },
   nmds:    { name: '非計量 MDS', group: '距離', params: [['iters', '反復', 60, 10, 200, 10]] },
+  tonmds:  { name: '非計量 MDS (順位．Taguchi–Oono)', group: '距離', params: [['iters', '反復', 80, 20, 600, 20], ['step', '刻み s·N³', .3, .05, .5, .05], ['init', '初期値', 'random', ['random', 'pca']]] },
   isomap:  { name: 'Isomap', group: '近傍のグラフ', params: [['k', '近傍の数 k', 8, 3, 60, 1]] },
   lle:     { name: 'LLE', group: '近傍のグラフ', params: [['k', '近傍の数 k', 12, 4, 60, 1]] },
   le:      { name: 'Laplacian 固有写像', group: '近傍のグラフ', params: [['k', '近傍の数 k', 10, 3, 60, 1]] },
@@ -595,6 +659,7 @@ DR.run = function (method, ctx, opt) {
     case 'smacof': return DR.smacof(normD(ctx), ctx.pca.Y.map(y => y.map(v => v / ctx.scale)), o);
     case 'sammon': return DR.sammon(normD(ctx), ctx.pca.Y.map(y => y.map(v => v / ctx.scale)), o);
     case 'nmds': return DR.nmds(normD(ctx), ctx.pca.Y.map(y => y.map(v => v / ctx.scale)), o);
+    case 'tonmds': return DR.tonmds(normD(ctx), ctx.pca.Y, o);
     case 'isomap': return DR.isomap(ctx.D, o);
     case 'lle': return DR.lle(ctx.X, ctx.D, o);
     case 'le': return DR.le(ctx.D, o);
