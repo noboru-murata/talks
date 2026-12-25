@@ -654,6 +654,26 @@ function init() {
   regenerate(false);
   bindPlots();
 }
+// スライドに埋め込むとき (?embed．embed.js) の段: 頁送りで状態を替える (各段は状態をまるごと決めるので戻っても同じ．2026-12-25)
+var RED_STEPS = [
+  { data: "scurve", method: "pca", cap: "平面 (PCA): S の形がそのまま写る (近傍の保存 56%)" },
+  { data: "scurve", method: "quad", cap: "2 次曲面: S 字の曲がりには足りず，平面とほとんど同じ (56%)" },
+  { data: "scurve", method: "som", cap: "主曲面: 面が点群に沿って曲がり，近くの点が近くに残る (75%)" },
+  { data: "swiss", method: "som", cap: "巻いた曲面: 主曲面は巻きをまたいで張る．曲面に沿った距離が要る" }
+];
+var redK = 0;
+function redApply(k) {
+  redK = k; var s = RED_STEPS[k];
+  stopPlay(); S.method = s.method;
+  $$("#methodSeg button").forEach(function (x) { x.classList.toggle("on", x.dataset.m === s.method); });
+  if (window.embedCaption) window.embedCaption(s.cap);
+  if ($("#dataset").value !== s.data) { $("#dataset").value = s.data; regenerate(false); } else { fitAll(); render(true); }
+}
+window.demoSteps = {
+  next: function () { if (redK >= RED_STEPS.length - 1) return false; redApply(redK + 1); return true; },
+  prev: function () { if (redK <= 0) return false; redApply(redK - 1); return true; },
+  start: function () { redApply(0); }, end: function () { redApply(RED_STEPS.length - 1); }
+};
 function startPlay() {
   if (S.method !== "som" || !S.som) return;
   if (S.somStep >= S.som.T) S.somStep = 0;
@@ -717,5 +737,6 @@ init();
     if (e.target.closest('.xp-src')) open();
   });
 })();</script>
+<script src="embed.js"></script>
 </body>
 </html>

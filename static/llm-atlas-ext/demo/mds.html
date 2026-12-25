@@ -77,7 +77,9 @@ table.metrics td:last-child { text-align: right; font-variant-numeric: tabular-n
 .pane .bar2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; min-height: 37px; }
 .pane .bar2 .name { font-weight: 600; font-size: 13px; margin-right: 4px; }
 .plot { min-height: 0; min-width: 0; }
-#busy { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.08); font-size: 14px; color: var(--text-secondary); }
+#busy { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; pointer-events: none; font-size: 15px; color: var(--text-secondary); }
+body.waiting .plot { opacity: .35; }   /* 計算中は前の図を薄くして残す */
+.plot { transition: opacity .15s; }
 #busy.show { display: flex; }
 @media (max-width: 860px) { body { overflow: auto; } main { grid-template-columns: 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--line); order: 2; }
   #panes { grid-template-columns: 1fr; grid-auto-rows: 70vh; } }
@@ -177,7 +179,10 @@ const clampInt = (v, lo, hi, d) => { v = parseInt(v, 10); return isFinite(v) ? M
 
 // ============================================================ 状態
 const S = { X: [], color: [], kind: 'seq', cats: [], label: '', seed: 1, dist: 'euc', method: 'cmds',
-  delta: null, knn: null, view: 'graph', emode: 'knn', ecache: null, snaps: [], step: 0, sel: null, playing: 0, key: 0 };
+  delta: null, knn: null, view: 'graph', emode: 'knn', ecache: null, snaps: [], step: 0, sel: null, playing: 0, key: 0, M: null };
+// W: 選んだ設定．計算が済むまで S (今の図) は替えず，そろったら図・説明ごと一度に S へ写す
+const W = { dist: 'euc', method: 'cmds', emode: 'knn', cap: null };
+const DONE = new Map();      // 済んだ計算 (鍵 → 結果)
 
 // ============================================================ データ (色は面の上の本当の位置)
 function makeData(kind, n, noise, seed) {
@@ -196,16 +201,19 @@ function makeData(kind, n, noise, seed) {
   }
   return { X, C, label, kind: ck, cats, sphere };
 }
-function setData() {
-  const d = makeData($('#dataset').value, clampInt($('#nPts').value, 100, 700, 400), Math.max(0, +$('#noise').value || 0), S.seed);
-  S.X = d.X; S.kind = d.kind; S.cats = d.cats; S.label = d.label; S.sphere = !!d.sphere; S.sel = null;
-  if (d.kind === 'seq') { const lo = Math.min(...d.C), hi = Math.max(...d.C); S.color = d.C.map(c => hi > lo ? (c - lo) / (hi - lo) : .5); } else S.color = d.C;
-  $('#colorNote').textContent = '点の色: ' + d.label + '．地図の上で色の並びが保たれていれば，構造がうまく写っている．';
-  S.key++;
-  recompute();
+function dataset(kind) {
+  const n = clampInt($('#nPts').value, 100, 700, 400), noise = Math.max(0, +$('#noise').value || 0), d = makeData(kind, n, noise, S.seed);
+  d.key = [kind, n, noise, S.seed].join('|');
+  if (d.kind === 'seq') { const lo = Math.min(...d.C), hi = Math.max(...d.C); d.color = d.C.map(c => hi > lo ? (c - lo) / (hi - lo) : .5); } else d.color = d.C;
+  return d;
 }
 const pointColor = i => S.kind === 'cat' ? css('--s' + (1 + S.color[i] % 5)) : seq(S.color[i]);
 
+// ============================================================ 計算 (裏の Worker でも画面の側でも同じものを使う)
+// CORE の中では document も外の変数も使わない (文字列にして Worker に渡す)．部品 worker.js は ox-quarto の _quarto/demo/ の写し (写し直し: python3 talk/_quarto/bin/oxq-demo-sync.py demo/mds.html)
+const CORE = function () {
+"use strict";
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 // ============================================================ 距離
 function euclid(X) {
   const n = X.length, D = Array.from({ length: n }, () => new Float64Array(n));
@@ -361,6 +369,102 @@ function metrics(D, Y) {
   return { stress, knn: hit / (n * kk), rho: sxy / sxx, scale: k, xs, ys };
 }
 
+// 1 件の計算: データと設定 → 距離 δ，配置の列，当てはまり．δ と古典的 MDS は store に控えて，当てはめ方だけを替えたときに使い回す
+function job(q, store) {
+  let G = store.get(q.geo);
+  if (!G) {
+    const E = q.sphere ? greatCircle(q.X) : euclid(q.X);
+    let D = E, nb = null, broken = 0;
+    if (q.dist === 'geo') { const g = geodesic(E, q.k); D = g.D; nb = g.nb; broken = g.broken; }
+    else if (q.dist === 'diff') { const g = diffusion(E, q.k, q.t); D = g.D; nb = g.nb; }
+    D = normalizeDelta(D);
+    G = { delta: D, nb: nb || knnOf(E, q.k), broken, c: cmds(D) };
+    if (store.size >= 3) store.delete(store.keys().next().value);
+    store.set(q.geo, G);
+  }
+  const D = G.delta, Y0 = G.c.Y, m = q.method;
+  const snaps = m === 'cmds' ? [Y0] : m === 'smacof' ? smacof(D, Y0, 120) : m === 'sammon' ? sammon(D, Y0, 80) : m === 'nmds' ? nmds(D, Y0, 120) : tsne(D, Y0, q.perp, 600);
+  return { delta: D, nb: G.nb, broken: G.broken, explained: G.c.explained, snaps, M: metrics(D, snaps[snaps.length - 1]) };
+}
+return { job, knnOf, pava, metrics };
+};
+const { knnOf, pava, metrics } = CORE();
+/* @common worker.js begin (原本は ox-quarto の demo/worker.js．ここは直さない) */
+// デモの共通の部品 (worker): 重い計算を裏 (Web Worker) で行い，画面を止めない．原本は ox-quarto の _quarto/demo/worker.js (写すのは _quarto/bin/oxq-demo-sync.py)．
+// 計算に 0.1 秒より長くかかるデモにだけ写す．head.js・ui.js には依らない．書き方の心得は _quarto/demo/README.md の「重い計算」
+//   const CORE = function () { …; return { job(q, store) { …; return 結果; } }; };     計算の全部を包む関数 (document も外の変数も使わない)
+//   const pool = oxqWorkers("(" + CORE + ")()", { workers: 2 });
+//   source  計算の部分の文字列．評価すると job(q, store) を持つものになる．q と結果は postMessage で渡せるもの (数・配列・Float64Array など．関数は不可)
+//           store は計算の側に残る Map (同じデータの距離の表など，使い回すものの控え．Worker ごとに別で，やめた Worker の分は消える)
+//   pool.submit(key, q)   計算を頼む (Promise)．同じ鍵の計算が待ちか動いている間は，その Promise を返す．済んだ結果は控えない (控えるのはデモの側)
+//   pool.keepOnly(keys)   並べた鍵のほかの計算をやめて Worker を空ける．やめた計算の Promise は name が "AbortError" の誤りで終わる
+//   pool.usable           偽なら画面の側で計算している (画面が止まるので先読みしない)．Worker を起こしてみて使えないと分かり，後から偽になることもある
+function oxqWorkers(source, { workers = 2 } = {}) {
+  const queue = [], pending = new Map(), slots = Array(workers).fill(null);      // pending: 鍵 → 仕事．slots: { w: Worker, job: 今の仕事 }
+  let url = null, usable = typeof Worker !== "undefined", core = null, store = null, busy = false;
+  if (usable) try {                                                              // file:// では別のファイルの Worker を読めないので，文字列から起こす
+    url = URL.createObjectURL(new Blob(["const core = " + source + ";\nconst store = new Map();\n" +
+      "onmessage = e => { try { postMessage({ value: core.job(e.data, store) }); } catch (x) { postMessage({ error: String(x && x.message || x) }); } };"], { type: "text/javascript" }));
+  } catch (e) { usable = false; }
+  function finish(job, a) { pending.delete(job.key); if ("error" in a) job.reject(new Error(a.error)); else job.resolve(a.value); }
+  function cancel(job) { pending.delete(job.key); const e = new Error("cancelled: " + job.key); e.name = "AbortError"; job.reject(e); }
+  function giveUp() {                                                            // Worker を起こせない: 動いていた分も含めて，残りを画面の側で
+    usable = false;
+    const back = slots.filter(s => s && s.job).map(s => s.job);
+    slots.forEach((s, i) => { if (s) { s.w.terminate(); slots[i] = null; } });
+    queue.unshift(...back); pump();
+  }
+  function spawn(i) {
+    const s = { w: new Worker(url), job: null };
+    s.w.onmessage = e => { if (slots[i] !== s || !s.job) return; const job = s.job; s.job = null; finish(job, e.data); pump(); };
+    s.w.onerror = e => { e.preventDefault(); if (slots[i] === s) giveUp(); };
+    return slots[i] = s;
+  }
+  function local() {                                                             // 画面の側で 1 つずつ (間に描く暇を入れる)
+    if (busy || !queue.length) return;
+    busy = true;
+    setTimeout(() => {
+      const job = queue.shift(); busy = false;
+      if (!job) return;
+      let a;
+      try { if (!core) { core = new Function("return " + source)(); store = new Map(); } a = { value: core.job(job.q, store) }; }
+      catch (x) { a = { error: String(x && x.message || x) }; }
+      finish(job, a); local();
+    }, 30);
+  }
+  function pump() {
+    for (let i = 0; usable && i < slots.length && queue.length; i++) {
+      let s = slots[i];
+      if (s && s.job) continue;
+      try { s = s || spawn(i); } catch (e) { giveUp(); return; }
+      const job = s.job = queue.shift();
+      try { s.w.postMessage(job.q); } catch (x) { s.job = null; finish(job, { error: String(x && x.message || x) }); i--; }      // q を渡せない (関数が入っているなど)
+    }
+    if (!usable) local();
+  }
+  return {
+    get usable() { return usable; },
+    submit(key, q) {
+      let job = pending.get(key);
+      if (!job) {
+        job = { key, q };
+        job.promise = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; });
+        job.promise.catch(() => {});                                             // 先読みをやめたときに「受け手のない誤り」を出さない
+        pending.set(key, job); queue.push(job); pump();
+      }
+      return job.promise;
+    },
+    keepOnly(keys) {
+      const keep = new Set(keys);
+      for (const job of queue.splice(0)) if (keep.has(job.key)) queue.push(job); else cancel(job);
+      slots.forEach((s, i) => { if (s && s.job && !keep.has(s.job.key)) { s.w.terminate(); slots[i] = null; cancel(s.job); } });
+      pump();                                                                    // 空いた Worker で，残した計算を始める
+    },
+  };
+}
+/* @common worker.js end */
+const pool = oxqWorkers('(' + CORE + ')()', { workers: 2 });
+
 // ============================================================ 計算の段取り
 const NOTE_D = {
   euc: '3 次元の直線距離．曲面を横切る近道も距離になる．',
@@ -374,36 +478,45 @@ const NOTE_M = {
   nmds: 'δ の大小の順序だけを保つ．地図の距離を単調回帰した値に近づける反復 (Kruskal)．値の目盛りは意味を持たない．',
   tsne: '近傍の確率 (ガウス) と地図の確率 (t 分布) の KL 情報量を減らす．近傍を保つが，塊の間の距離や大きさは読めない．',
 };
-function recompute() {
-  $('#busy').classList.add('show');
-  setTimeout(() => {
-    const k = clampInt($('#kNN').value, 3, 40, 10), t = clampInt($('#tDiff').value, 1, 64, 8);
-    const E = S.sphere ? greatCircle(S.X) : euclid(S.X);
-    let D, note = NOTE_D[S.dist], nb = knnOf(E, k);
-    if (S.sphere && S.dist === 'euc') note = 'このデータでは「元の距離」を大円の長さ (球面に沿った距離) にしてある．ユークリッドの 2 次元には歪めずには置けない．';
-    if (S.dist === 'euc') D = E;
-    else if (S.dist === 'geo') { const g = geodesic(E, k); D = g.D; nb = g.nb; if (g.broken) note += `　(つながらない組が ${g.broken} 個あり，最大の 1.2 倍にした．k を大きく)`; }
-    else { const g = diffusion(E, k, t); D = g.D; }
-    S.delta = normalizeDelta(D); S.nb = nb;
-    $('#distNote').textContent = note;
-    fit();
-    $('#busy').classList.remove('show');
-  }, 20);
+// 計算の頼み (鍵と中身)．鍵が同じなら結果も同じ
+function query(kind, dist, method) {
+  const d = dataset(kind), k = clampInt($('#kNN').value, 3, 40, 10), t = clampInt($('#tDiff').value, 1, 64, 8), perp = clampInt($('#perp').value, 5, 80, 30);
+  const geo = [d.key, dist, k, dist === 'diff' ? t : ''].join('|');
+  return { d, key: [geo, method, method === 'tsne' ? perp : ''].join('|'), q: { X: d.X, sphere: !!d.sphere, dist, k, t, geo, method, perp } };
 }
-function fit() {
-  const D = S.delta, c = cmds(D);
-  S.explained = c.explained;
-  const m = S.method;
-  if (m === 'cmds') S.snaps = [c.Y];
-  else if (m === 'smacof') S.snaps = smacof(D, c.Y, 120);
-  else if (m === 'sammon') S.snaps = sammon(D, c.Y, 80);
-  else if (m === 'nmds') S.snaps = nmds(D, c.Y, 120);
-  else S.snaps = tsne(D, c.Y, clampInt($('#perp').value, 5, 80, 30), 600);
-  S.step = S.snaps.length - 1;
-  $('#methodNote').textContent = NOTE_M[m];
+function compute(Q) {
+  if (DONE.has(Q.key)) return Promise.resolve(DONE.get(Q.key));
+  return pool.submit(Q.key, Q.q).then(v => { if (DONE.size >= 12) DONE.delete(DONE.keys().next().value); DONE.set(Q.key, v); return v; });
+}
+let asked = 0, busyT = 0;
+function busy(text, delay) { clearTimeout(busyT); const b = $('#busy'); if (text == null) { b.classList.remove('show'); document.body.classList.remove('waiting'); return; }
+  busyT = setTimeout(() => { b.textContent = text; b.classList.add('show'); document.body.classList.add('waiting'); }, delay); }
+function recompute() {
+  const id = ++asked, w = Object.assign({}, W), Q = query($('#dataset').value, w.dist, w.method), next = nextQuery();
+  S.playing++;                                                    // 再生中なら止める
+  pool.keepOnly([Q.key].concat(next ? [next.key] : []));          // 要らなくなった計算はやめる
+  if (!DONE.has(Q.key)) busy('計算中…', 300);
+  compute(Q).then(v => {
+    if (id !== asked) return;                                     // 待つ間に別の設定を選んだ: 古い方は捨てる
+    busy(null); show(Q, w, v);
+    if (next && pool.usable) compute(next).catch(() => {});       // 次の段を先に計算しておく
+  }, e => { if (id === asked && e.name !== 'AbortError') busy('計算できませんでした: ' + e.message, 0); });
+}
+const setData = recompute;
+function show(Q, w, v) {
+  const d = Q.d;
+  if (d.key !== S.dataKey) { S.dataKey = d.key; S.X = d.X; S.kind = d.kind; S.cats = d.cats; S.label = d.label; S.sphere = !!d.sphere; S.color = d.color; S.sel = null; S.key++;
+    $('#colorNote').textContent = '点の色: ' + d.label + '．地図の上で色の並びが保たれていれば，構造がうまく写っている．'; }
+  S.dist = w.dist; S.method = w.method; S.emode = w.emode;
+  S.delta = v.delta; S.nb = v.nb; S.explained = v.explained; S.snaps = v.snaps; S.M = v.M; S.step = S.snaps.length - 1;
+  let note = NOTE_D[S.dist];
+  if (S.sphere && S.dist === 'euc') note = 'このデータでは「元の距離」を大円の長さ (球面に沿った距離) にしてある．ユークリッドの 2 次元には歪めずには置けない．';
+  if (v.broken) note += `　(つながらない組が ${v.broken} 個あり，最大の 1.2 倍にした．k を大きく)`;
+  $('#distNote').textContent = note; $('#methodNote').textContent = NOTE_M[S.method];
   $('#iterBox').style.display = S.snaps.length > 1 ? '' : 'none';
-  $('#perpBox').style.display = m === 'tsne' ? '' : 'none';
+  $('#perpBox').style.display = S.method === 'tsne' ? '' : 'none';
   $('#iterStep').max = S.snaps.length - 1; $('#iterStep').value = S.step;
+  if (w.cap && window.embedCaption) window.embedCaption(w.cap);
   render(true);
 }
 
@@ -468,7 +581,7 @@ function render(reset) {
   Plotly.react('plot2', t2, L2, { responsive: true, displaylogo: false, scrollZoom: true, modeBarButtonsToRemove: ['toImage', 'lasso2d', 'select2d', 'hoverClosestCartesian', 'hoverCompareCartesian', 'toggleSpikelines'] });
   if (!S.bound) { S.bound = true; $('#plot2').on('plotly_click', e => { const p = e.points && e.points[0]; if (p && p.customdata != null) { S.sel = p.customdata; render(false); } }); }
   // ---- 横の欄
-  const M = metrics(S.delta, Y);
+  const M = S.step === S.snaps.length - 1 && S.M ? S.M : metrics(S.delta, Y);
   const m = S.method === 'nmds';
   const sh = [{ type: 'scattergl', mode: 'markers', x: M.xs, y: M.ys.map(v => v * M.scale), hoverinfo: 'skip', marker: { size: 3, color: css('--accent'), opacity: .35 } }];
   const mx = Math.max(...M.xs);
@@ -487,14 +600,14 @@ function render(reset) {
 }
 
 // ============================================================ 操作
-$$('#distSeg button').forEach(b => b.onclick = () => { S.dist = b.dataset.d; $$('#distSeg button').forEach(x => x.classList.toggle('on', x === b)); recompute(); });
-$$('#methodSeg button').forEach(b => b.onclick = () => { S.method = b.dataset.m; $$('#methodSeg button').forEach(x => x.classList.toggle('on', x === b)); $('#busy').classList.add('show'); setTimeout(() => { fit(); $('#busy').classList.remove('show'); }, 20); });
+$$('#distSeg button').forEach(b => b.onclick = () => { W.dist = b.dataset.d; W.cap = null; $$('#distSeg button').forEach(x => x.classList.toggle('on', x === b)); recompute(); });
+$$('#methodSeg button').forEach(b => b.onclick = () => { W.method = b.dataset.m; W.cap = null; $$('#methodSeg button').forEach(x => x.classList.toggle('on', x === b)); recompute(); });
 $('#dataset').onchange = setData; $('#nPts').onchange = setData; $('#noise').onchange = setData;
 $('#regen').onclick = () => { S.seed++; setData(); };
 $('#kNN').onchange = recompute; $('#tDiff').onchange = recompute;
-$('#perp').onchange = () => { if (S.method === 'tsne') { $('#busy').classList.add('show'); setTimeout(() => { fit(); $('#busy').classList.remove('show'); }, 20); } };
+$('#perp').onchange = () => { if (W.method === 'tsne') recompute(); };
 $$('#viewSeg button').forEach(b => b.onclick = () => { S.view = b.dataset.v; $$('#viewSeg button').forEach(x => x.classList.toggle('on', x === b)); render(false); });
-$$('#edgeSeg button').forEach(b => b.onclick = () => { S.emode = b.dataset.e; $$('#edgeSeg button').forEach(x => x.classList.toggle('on', x === b)); render(false); });
+$$('#edgeSeg button').forEach(b => b.onclick = () => { S.emode = W.emode = b.dataset.e; $$('#edgeSeg button').forEach(x => x.classList.toggle('on', x === b)); render(false); });
 $('#kShow').onchange = () => render(false); $('#mAll').onchange = () => render(false); $('#edgeMap').onchange = () => render(false);
 $('#showGraph').onchange = () => render(false); $('#ptSize').onchange = () => render(false);
 $('#iterStep').oninput = e => { S.playing++; S.step = +e.target.value; render(false); };
@@ -504,11 +617,10 @@ $('#themeBtn').onclick = () => { const dk = getComputedStyle(document.documentEl
 // ?data=swiss&dist=geo&method=cmds で開く (スライドの iframe 用)
 const q = new URLSearchParams(location.search);
 if (q.get('data')) $('#dataset').value = q.get('data');
-if (q.get('dist')) { S.dist = q.get('dist'); $$('#distSeg button').forEach(x => x.classList.toggle('on', x.dataset.d === S.dist)); }
+if (q.get('dist')) { W.dist = q.get('dist'); $$('#distSeg button').forEach(x => x.classList.toggle('on', x.dataset.d === W.dist)); }
 if (q.get('view')) { S.view = q.get('view'); $$('#viewSeg button').forEach(x => x.classList.toggle('on', x.dataset.v === S.view)); }
-if (q.get('edges')) { S.emode = q.get('edges'); $$('#edgeSeg button').forEach(x => x.classList.toggle('on', x.dataset.e === S.emode)); }
-if (q.get('method')) { S.method = q.get('method'); $$('#methodSeg button').forEach(x => x.classList.toggle('on', x.dataset.m === S.method)); }
-setData();
+if (q.get('edges')) { W.emode = q.get('edges'); $$('#edgeSeg button').forEach(x => x.classList.toggle('on', x.dataset.e === W.emode)); }
+if (q.get('method')) { W.method = q.get('method'); $$('#methodSeg button').forEach(x => x.classList.toggle('on', x.dataset.m === W.method)); }
 // スライドに埋め込むとき (?embed．embed.js) の段: 頁送りで状態を替える (各段は状態をまるごと決めるので戻っても同じ)
 const MDS_STEPS = [
   { data: 'scurve', dist: 'euc', method: 'cmds', edges: 'knn', cap: 'S 字の曲面: ユークリッド距離 δ を古典的 MDS で置く (= PCA)．S の形のまま開かない' },
@@ -516,21 +628,22 @@ const MDS_STEPS = [
   { data: 'blobs', dist: 'euc', method: 'cmds', edges: 'all', cap: '球面の上の 4 つの塊: 古典的 MDS は大域の配置を保つ' },
   { data: 'blobs', dist: 'euc', method: 'tsne', edges: 'all', cap: 't-SNE: 塊ははっきり分かれるが，塊の間の距離と大きさは保たない' },
 ];
-let mdsK = 0;
+let mdsK = q.has('embed') && !q.get('data') ? 0 : -1;          // -1: 段を使っていない (埋め込みでないとき)
+function nextQuery() { const s = mdsK >= 0 && MDS_STEPS[mdsK + 1]; return s ? query(s.data, s.dist, s.method) : null; }
 function mdsApply(k) {
   mdsK = k; const s = MDS_STEPS[k];
-  $('#dataset').value = s.data; S.dist = s.dist; S.method = s.method; S.emode = s.edges;
-  $$('#distSeg button').forEach(x => x.classList.toggle('on', x.dataset.d === S.dist));
-  $$('#methodSeg button').forEach(x => x.classList.toggle('on', x.dataset.m === S.method));
-  $$('#edgeSeg button').forEach(x => x.classList.toggle('on', x.dataset.e === S.emode));
-  if (window.embedCaption) window.embedCaption(s.cap);
-  setData();
+  $('#dataset').value = s.data; Object.assign(W, { dist: s.dist, method: s.method, emode: s.edges, cap: s.cap });
+  $$('#distSeg button').forEach(x => x.classList.toggle('on', x.dataset.d === W.dist));
+  $$('#methodSeg button').forEach(x => x.classList.toggle('on', x.dataset.m === W.method));
+  $$('#edgeSeg button').forEach(x => x.classList.toggle('on', x.dataset.e === W.emode));
+  recompute();
 }
 window.demoSteps = {
   next: () => mdsK < MDS_STEPS.length - 1 ? (mdsApply(mdsK + 1), true) : false,
   prev: () => mdsK > 0 ? (mdsApply(mdsK - 1), true) : false,
   start: () => mdsApply(0), end: () => mdsApply(MDS_STEPS.length - 1),
 };
+recompute();
 </script>
 <script>window.XP_SRC = [['#colorNote', 'データ'], ['#distNote', '① 距離の定義'], ['#methodNote', '② 当てはめ方'], ['#metrics', '当てはまり'], ['#leftNote', '左の図'], ['#mapNote', '右の地図']];</script>
 <style>

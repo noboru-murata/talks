@@ -52,5 +52,19 @@
     e.preventDefault(); e.stopImmediatePropagation();
     step(dir);
   }, true);
+  // マウスがデモの外へ出たら，キーの入力先をスライドに戻す (文字を打つ欄にいるときは除く．ox-quarto の _quarto/lib/embed-steps.js と同じ．2026-12-25)
+  var TYPING = /^(text|search|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
+  function typing(el) {
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && TYPING.test((el.type || 'text').toLowerCase());
+  }
+  document.documentElement.addEventListener('mouseleave', function () {
+    var el = document.activeElement;
+    if (typing(el)) return;
+    try { if (el && el !== document.body && el.blur) el.blur(); } catch (e) {}
+    try { window.blur(); } catch (e) {}
+    try { parent.focus(); } catch (e) {}
+  });
   addEventListener('load', function () { send({ type: 'ready' }); });
 })();
