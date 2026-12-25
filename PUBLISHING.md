@@ -293,7 +293,7 @@ title: 機械学習と情報幾何           # 「拡張版」は付けない．
 subtitle: 学習機械の推定を幾何学的に見る
 kind: intro                   # 研究紹介・論文解説 (2026-12-25 から intro だけ)
 related: information-geometry-ml   # もとの学外の講演 (任意)
-ai_assisted: true             # 生成 AI (Claude) の助けを借りた旨を頁に出す (任意)
+ai_assisted: true             # 生成 AI (Claude) の助けを借りて作ったものには書く (頁に注記が出る)
 # paper: {doi: 10.xxxx/xxxx, cite: "著者 (年) 題．誌名"}   # 元の論文 (あれば．url: … でもよい)
 license: CC-BY-NC-4.0
 publish: {notes: false, figures_cleared: true}
@@ -330,6 +330,8 @@ items:                        # 1 つ以上要る (path は <id>/ から見た�
   詳しい頁の概要の下には決まった注記が出る: `related:` があれば「学外の講演「…」の内容を，講演の後に補い，組み替えたものです．…」，
   `ai_assisted: true` なら「スライドと解説は，生成 AI (Anthropic の Claude) の助けを借りて作り，加筆しています．説明や式に誤りが含まれている可能性があります．」．
   解説文 (companion) のアブストか本文の頭にも同じ旨を書く (講演側)．
+  注記は研究紹介の全体の約束ごと (2026-12-25 ユーザーの決定): 生成 AI の助けを借りて作ったものには `ai_assisted: true` と解説文の頭の文を付ける．
+  一覧に載せない主題 (12) も同じ．既に出しているものは，次に直すときに足せばよい．
 - 検査 (check.py): `kind` は talk・intro (と lectures の course・book．paper は intro と同じで警告)．intro は items が要る．`paper` には url か doi．
   `related` の主題が公開側に無ければ警告．
 
