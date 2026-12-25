@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="oxq-pages (Hugo)">
 
-<title>物理を組み込む機械学習 (拡大版) — 講演資料</title>
+<title>物理を組み込む機械学習 — 講演資料</title>
 <style>:root{--bg:#fbfbf8;--fg:#1f2a28;--muted:#5f6b68;--line:#d9dfdc;--accent:#2f7d6b;--chip:#eaf3f0}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141917;--fg:#e4ebe8;--muted:#9aa7a3;--line:#2c3532;--accent:#6cc3ab;--chip:#1f2b27}}
 :root[data-theme=dark]{--bg:#141917;--fg:#e4ebe8;--muted:#9aa7a3;--line:#2c3532;--accent:#6cc3ab;--chip:#1f2b27}
@@ -110,18 +110,18 @@ article.intro-row .ev{grid-column:1/-1;margin:0;font-size:.78rem;color:var(--mut
 <body>
 <main>
 <nav class="crumb"><a href="../">講演資料</a></nav>
-<header><h1>物理を組み込む機械学習 (拡大版)</h1>
-<p>データ・正則化・仮説空間に物理を入れる</p>
+<header><h1>物理を組み込む機械学習</h1>
+<p>3 つのバイアスとそれを実現する技術</p>
 </header>
-<p class="abs">物理の知識を学習に組み込む機械学習 (PIML) を，道路の曲線 (クロソイド) の設計を題材にした 8 つの問題を順に解きながら紹介し， 罰則で課す PINN から構造で満たす積分層，条件から解への写像を学ぶ作用素学習までの道具がどこでなぜ要るかを，損失関数の具体形と数値実験で示す． そのうえで，データ・正則化・仮説空間という古典的な学習の枠組みの拡張として 3 つのバイアスを整理し， それぞれの技術を元の提案の論文の問題 (多忠実度，対称性，Burgers 方程式，L 字の領域，振り子，作用素学習) の小さな再現とともに解説する． 2026-10-19 の学外の講演を，例題を先に置く構成に組み替えて補ったもの．</p>
-<p class="note intro-note">学外の講演「<a href="../physics-informed-ml/">物理を組み込む機械学習</a>」の内容を，講演の後に補い，組み替えたものです．講演の当日の資料はその頁にあります．</p>
+<p class="abs">物理の知識を学習に組み込む機械学習 (PIML) を，道路の曲線 (クロソイド) の設計を題材にした 8 つの問題を順に解きながら紹介し， 罰則で課す PINN から構造で満たす積分層，条件から解への写像を学ぶ作用素学習までの道具がどこでなぜ要るかを，損失関数の具体形と数値実験で示す． そのうえで，データ・正則化・仮説空間という古典的な学習の枠組みの拡張として 3 つのバイアスを整理し， それぞれの技術を元の提案の論文の問題 (多忠実度，対称性，Burgers 方程式，L 字の領域，振り子，作用素学習) の小さな再現とともに解説する．</p>
+<p class="note intro-note">学外の講演「<a href="../physics-informed-ml/">物理を組み込む機械学習</a>」の内容を，講演の後に補い，組み替えたものです．講演の当日の資料はその頁にあります．スライドと解説は，生成 AI (Anthropic の Claude) の助けを借りて作り，加筆しています．説明や式に誤りが含まれている可能性があります．</p>
 <h2 class="sec">スライド</h2>
 <ul class="links"><li><a href="talk/physics-informed-ml-ext.html">スライド</a></li><li><a href="talk/physics-informed-ml-ext-handout.pdf">配布用 PDF</a></li></ul><h2 class="sec">解説</h2>
 <ul class="links"><li><a href="report/physics-informed-ml-ext-companion.html">解説</a></li><li><a href="report/physics-informed-ml-ext-companion.pdf">解説 (PDF)</a></li><li><a href="report/physics-informed-ml-ext-references.html">文献ガイド (解説文で引いた文献の解説)</a></li></ul><h2 class="sec">デモ</h2>
-<ul class="links"><li><a href="demo/clothoid-pinn.html">デモ</a></li><li><a href="demo/fast-solve.html">デモ (条件付き PINN と作用素学習)</a></li></ul><h2 class="sec">関連</h2>
+<ul class="links"><li><a href="demo/clothoid-pinn.html">クロソイドの設計・同定・曲率分布 (問題2〜4)</a></li><li><a href="demo/fast-solve.html">条件付き PINN と作用素学習 (問題5・6)</a></li></ul><h2 class="sec">関連</h2>
 <ul class="links"><li><a href="../physics-informed-ml/">もとの講演: 物理を組み込む機械学習</a></li></ul>
 
-<p class="small">更新 2026-12-09　資料: <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.ja">CC BY-NC 4.0</a></p>
+<p class="small">更新 2026-12-25　資料: <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.ja">CC BY-NC 4.0</a></p>
 
 <footer>資料は CC BY-NC 4.0，コードは MIT (README)．<br>この頁は Hugo (テーマ oxq-pages) が meta.yml から作る．</footer>
 </main>

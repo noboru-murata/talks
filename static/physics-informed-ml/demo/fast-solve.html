@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme="light">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>条件から解へ: 条件付き PINN と作用素学習</title>
@@ -327,7 +327,7 @@ addEventListener('resize',()=>{drawPlan();drawCharts();});
    mode=cpinn|fno  embed (1 画面の配置)  theme=light|dark  accent=0B7558 (強調色)  bg=F3F6F4 (地色)  selftest (検算) */
 function applyParams(){const Q=new URLSearchParams(location.hash.slice(1)||location.search.slice(1));
   if(Q.has('embed'))document.body.classList.add('embed');
-  if(Q.has('theme'))document.documentElement.dataset.theme=Q.get('theme');
+  document.documentElement.dataset.theme=Q.get('theme')==='dark'?'dark':'light';  // 既定は明 (OS の設定には従わない)
   if(Q.has('accent')){const a='#'+Q.get('accent').replace(/^#/,''),R=document.documentElement.style;R.setProperty('--pinn',a);R.setProperty('--pinn-soft','color-mix(in srgb, '+a+' 13%, transparent)');}
   if(Q.has('bg')){const b='#'+Q.get('bg').replace(/^#/,'');document.documentElement.style.setProperty('--bg',b);document.documentElement.style.setProperty('--panel',b);}
   return Q;}

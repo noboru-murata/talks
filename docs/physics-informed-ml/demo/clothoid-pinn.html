@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme="light">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>クロソイド PINN 実験室</title>
@@ -640,7 +640,7 @@ syncInputs();syncCurv();
 //   mode=design|inverse|curv  embed (1 画面の配置)  theme=light|dark  accent=7A3EAD (強調色)  bg=F6F3F8 (地色)
 //   design: preset=0..3 または x1,y1,t1   inverse: smax,sigma,wd,seed,phys=0|1   curv: s1,s2,r,smooth=L1|L2,cap=0|1
 function applyParams(){const Q=new URLSearchParams(location.hash.slice(1)||location.search.slice(1));
-  if(Q.has('theme'))document.documentElement.dataset.theme=Q.get('theme');
+  document.documentElement.dataset.theme=Q.get('theme')==='dark'?'dark':'light';  // 既定は明 (OS の設定には従わない)
   if(Q.has('accent')){const a='#'+Q.get('accent').replace(/^#/,''),R=document.documentElement.style;R.setProperty('--pinn',a);R.setProperty('--pinn-soft','color-mix(in srgb, '+a+' 13%, transparent)');}
   if(Q.has('bg')){const c='#'+Q.get('bg').replace(/^#/,''),R=document.documentElement.style;R.setProperty('--bg',c);R.setProperty('--panel','color-mix(in srgb, '+c+' 35%, #fff)');}
   const num=k=>{const v=parseFloat(Q.get(k));return Number.isFinite(v)?v:null;};

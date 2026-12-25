@@ -19,4 +19,4 @@ items:
   path: demo/fast-solve.html
   label: デモ (条件付き PINN と作用素学習)
 id: physics-informed-ml
-updated: 2026-12-08
+updated: 2026-12-25
