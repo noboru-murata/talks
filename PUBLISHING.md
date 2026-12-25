@@ -289,10 +289,11 @@ talks と別のリポジトリ drafts に，中身をすべて合言葉で暗号
 講演側の書き方 (`publish/meta.yml`．講演と同じ雛形・talk.mk・publish.mk を使い，`editions` と `PUB_EDITION*` は書かない):
 
 ```yaml
-title: 機械学習と情報幾何 (拡張版)
+title: 機械学習と情報幾何           # 「拡張版」は付けない．副題をもとの講演と変える
 subtitle: 学習機械の推定を幾何学的に見る
 kind: intro                   # 研究紹介・論文解説 (2026-12-25 から intro だけ)
 related: information-geometry-ml   # もとの学外の講演 (任意)
+ai_assisted: true             # 生成 AI (Claude) の助けを借りた旨を頁に出す (任意)
 # paper: {doi: 10.xxxx/xxxx, cite: "著者 (年) 題．誌名"}   # 元の論文 (あれば．url: … でもよい)
 license: CC-BY-NC-4.0
 publish: {notes: false, figures_cleared: true}
@@ -324,6 +325,11 @@ items:                        # 1 つ以上要る (path は <id>/ から見た�
   (ボタンの名前は「スライド」「解説」)．ほかのものを出したいときは，その項目に `main: true` を書く (書いた項目だけが出る．ボタンの名前は label)．
   主題の頁 (詳しい頁) には全部の資料を種類ごとに並べる: スライド (slides・handout)，解説 (report・report-pdf)，デモ (demo．label の「デモ: 」は外す)，
   そのほか，関連 (もとの講演・論文)．
+- **題と注記** (2026-12-25 ユーザーの決定): 題に「拡張版」「拡大版」を付けない (関係はもとの講演へのリンクで分かる)．題がもとの講演と同じなら，
+  副題をもとの講演と変える (拡張した中身に合わせて)．一覧の 2 行目は，題がもとの講演と同じなら「もとの講演」だけのリンクになる．
+  詳しい頁の概要の下には決まった注記が出る: `related:` があれば「学外の講演「…」の内容を，講演の後に補い，組み替えたものです．…」，
+  `ai_assisted: true` なら「スライドと解説は，生成 AI (Anthropic の Claude) の助けを借りて作り，加筆しています．説明や式に誤りが含まれている可能性があります．」．
+  解説文 (companion) のアブストか本文の頭にも同じ旨を書く (講演側)．
 - 検査 (check.py): `kind` は talk・intro (と lectures の course・book．paper は intro と同じで警告)．intro は items が要る．`paper` には url か doi．
   `related` の主題が公開側に無ければ警告．
 

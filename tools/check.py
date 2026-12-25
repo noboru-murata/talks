@@ -216,6 +216,8 @@ def check_topic_meta(root: Path, meta: dict, rep: Report) -> None:
     elif not meta.get("items"):
         rep.warn("meta.yml", "主題の items (解説・デモ) が空")
     # 一覧に載せない主題 (2026-12-10．PUBLISHING.md の 12): listed: false．頁は作り，URL を知る人だけが見る (中身は公開と同じに調べる)
+    if "ai_assisted" in meta and not isinstance(meta.get("ai_assisted"), bool):
+        rep.error("meta.yml", f"ai_assisted ({meta.get('ai_assisted')!r}) は true か false (true で頁に生成 AI の助けを借りた旨の注記．PUBLISHING.md の 11)")
     if "listed" in meta and not isinstance(meta.get("listed"), bool):
         rep.error("meta.yml", f"listed ({meta.get('listed')!r}) は true か false")
     # 主題の種類 (2026-12-07): 無し・talk (学外での講演)，intro (研究紹介)，paper (論文解説)，course・book (lectures)
