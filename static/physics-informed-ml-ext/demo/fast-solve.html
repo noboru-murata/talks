@@ -76,6 +76,7 @@ body.embed .tab{padding:5px 12px}
 body.embed .main{display:contents}
 body.embed .sheet{grid-column:1;grid-row:2}
 body.embed .legend{padding:5px 12px}
+@media (min-aspect-ratio:8/5){body.embed .sheet canvas{aspect-ratio:2/1}}  /* 横長の枠 (:fill "demo"．16:9) では平面図を低くして下の図に高さを渡す */
 body.embed .side{grid-column:2;grid-row:2/4;overflow:auto;gap:12px;align-content:start}
 body.embed .charts{grid-column:1;grid-row:3;gap:12px;min-height:0}
 body.embed .chart{padding:6px 10px 8px;display:flex;flex-direction:column;min-height:0}
@@ -213,7 +214,7 @@ function sample6(){const a=[0,1,2].map(()=>30+40*rnd()),tr=[0,1].map(()=>(20+40*
 
 /* ---------- 状態と計算 ---------- */
 let mode='cpinn';
-const st5={L:100,phi:0.6,x:85,y:25,truth:null,res:null};
+const st5={L:110,phi:0.70,x:100.1,y:36.5,truth:null,res:null};
 const st6={P:[[0,0],[45,0],[85,25],[120,30]],N:128,res:null};
 function solve5(){const L=st5.L,cond=[st5.phi,st5.x/L,st5.y/L,L/100],target=[0,st5.phi,st5.x,st5.y];
   const t0=performance.now(),j=cpinn(cond),t1=performance.now(),jp=project(j,L,target,10),t2=performance.now();

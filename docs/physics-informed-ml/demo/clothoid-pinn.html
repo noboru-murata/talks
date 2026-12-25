@@ -85,6 +85,7 @@ body.embed .tab{padding:5px 12px}
 body.embed .main{display:contents}
 body.embed .sheet{grid-column:1;grid-row:2}
 body.embed .legend{padding:5px 12px}
+@media (min-aspect-ratio:8/5){body.embed .sheet canvas{aspect-ratio:2/1}}  /* 横長の枠 (:fill "demo"．16:9) では平面図を低くして下の図に高さを渡す */
 body.embed .side{grid-column:2;grid-row:2/4;overflow:auto;gap:12px;align-content:start}
 body.embed .group{gap:7px}
 body.embed .hint{line-height:1.4}
