@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<script>/* 明暗の既定は明 (OS の設定には従わない)．?theme=dark で暗く開く */
+(function () { var t = new URLSearchParams(location.search).get('theme'); document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light'; })();</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reduction Viewer</title>
+<!--
+  reduction.html — 次元縮約のデモ．3 次元の点を平面 (PCA) か曲面 (2 次曲面，主曲面 = 自己組織化写像) に射影し，
+  左に 3 次元の点・面・射影の線，右に面の上の座標 (= 2 次元の地図) を並べる．使い方は README.org．
+  Plotly は vendor/ に同梱 (ネットなしで動く)．
+-->
+<script src="vendor/plotly-2.35.2.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f3f0; --surface-1: #fcfcfb; --surface-2: #efeeea;
+  --line: #dddbd5; --grid: #e9e7e2;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7c7b76;
+  --accent: #2a78d6; --dim: #c9c7c0; --other: #9a9893; --ring: #0b0b0b;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4;
+  --seq-lo: #cde2fb; --seq-mid: #3987e5; --seq-hi: #0d366b;
+  --sheet: #eb6834;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface-0: #121211; --surface-1: #1a1a19; --surface-2: #242422;
+    --line: #34332f; --grid: #2a2a27;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+    --accent: #3987e5; --dim: #3d3c38; --other: #77766f; --ring: #f0efec;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
+    --seq-lo: #104281; --seq-mid: #3987e5; --seq-hi: #cde2fb;
+    --sheet: #d95926;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121211; --surface-1: #1a1a19; --surface-2: #242422;
+  --line: #34332f; --grid: #2a2a27;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+  --accent: #3987e5; --dim: #3d3c38; --other: #77766f; --ring: #f0efec;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
+  --seq-lo: #104281; --seq-mid: #3987e5; --seq-hi: #cde2fb;
+  --sheet: #d95926;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--surface-0); color: var(--text-primary);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif;
+  display: grid; grid-template-rows: auto 1fr; overflow: hidden;
+}
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-1); }
+header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+header .grow { flex: 1; }
+button, select, input[type=number] { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+button { cursor: pointer; }
+button:hover { background: var(--surface-2); }
+button.on { border-color: var(--accent); color: var(--accent); }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+main { display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+aside { border-right: 1px solid var(--line); background: var(--surface-1); overflow-y: auto; padding: 12px 14px; min-height: 0; }
+aside h2 { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 14px 0 6px; letter-spacing: .04em; }
+aside h2:first-child { margin-top: 0; }
+aside select { width: 100%; }
+aside input[type=range] { width: 100%; accent-color: var(--accent); }
+.muted { color: var(--text-muted); font-size: 12px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.note { font-size: 12px; color: var(--text-secondary); background: var(--surface-2); border-radius: 6px; padding: 6px 8px; margin-top: 6px; }
+table.metrics { border-collapse: collapse; width: 100%; font-size: 12px; }
+table.metrics td { padding: 2px 4px 2px 0; }
+table.metrics td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.bar { height: 10px; border-radius: 3px; margin: 4px 0 2px; }
+#panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; }
+.pane { display: grid; grid-template-rows: auto 1fr; background: var(--surface-1); min-width: 0; min-height: 0; }
+.pane .bar2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; min-height: 37px; }
+.pane .bar2 .name { font-weight: 600; font-size: 13px; margin-right: 4px; }
+.pane .bar2 button { padding: 1px 6px; font-size: 12px; }
+.plot { min-height: 0; min-width: 0; }
+#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text-primary); color: var(--surface-1);
+  padding: 6px 12px; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#toast.show { opacity: .92; }
+input[type=file] { display: none; }
+@media (max-width: 860px) {
+  body { overflow: auto; }
+  main { grid-template-columns: 1fr; }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); order: 2; }
+  #panes { grid-template-columns: 1fr; grid-auto-rows: 70vh; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>次元縮約のデモ — 平面と曲面への射影</h1>
+  <span class="muted">左: 3 次元の点と射影する面　右: 面の上の座標 (2 次元の地図)</span>
+  <span class="grow"></span>
+  <button id="themeBtn" title="明暗の切替">明暗</button>
+</header>
+<main>
+  <aside>
+    <h2>データ</h2>
+    <select id="dataset">
+      <option value="flat">平らな楕円体 (ガウス)</option>
+      <option value="saddle">鞍形の曲面</option>
+      <option value="scurve" selected>S 字の曲面</option>
+      <option value="swiss">巻いた曲面 (スイスロール)</option>
+      <option value="blobs">球面の上の 4 つの塊</option>
+      <option value="csv">CSV (x, y, z)</option>
+    </select>
+    <div class="row" style="margin-top:6px">
+      <label class="muted">点の数 <input type="number" id="nPts" min="100" max="3000" step="100" value="800" style="width:72px"></label>
+      <label class="muted">雑音 <input type="number" id="noise" min="0" max="1" step="0.05" value="0.05" style="width:62px"></label>
+    </div>
+    <div class="row" style="margin-top:4px">
+      <button id="regen" title="乱数を変えて作り直す">作り直す</button>
+      <button id="csvBtn" title="x, y, z の列 (と色に使う列) を持つ CSV">CSV を開く</button>
+      <input type="file" id="csvFile" accept=".csv,.tsv,.txt,text/csv">
+    </div>
+    <div id="colorNote" class="muted" style="margin-top:6px"></div>
+
+    <h2>射影する面</h2>
+    <span class="seg" id="methodSeg">
+      <button data-m="pca" class="on" title="主成分分析: 分散が最大の平面に直交射影">平面 (PCA)</button>
+      <button data-m="quad" title="主成分の座標で 2 次式の曲面を当てはめ，最も近い点に射影">2 次曲面</button>
+      <button data-m="som" title="格子を点群に沿わせて曲げる (自己組織化写像 = 離散の主曲面)">主曲面</button>
+    </span>
+    <div id="methodNote" class="note"></div>
+    <div id="somBox" style="margin-top:6px">
+      <div class="row">
+        <label class="muted" title="短辺は主成分の広がりの比で決める">格子の長辺 <input type="number" id="somK" min="4" max="30" value="16" style="width:56px"></label>
+        <label class="muted">反復 <input type="number" id="somT" min="5" max="200" value="60" style="width:62px"></label>
+      </div>
+      <div class="row" style="margin-top:4px">
+        <span class="muted">学習の段階</span><span class="grow"></span><span id="somStepLab" class="muted"></span>
+        <button id="somPlay" title="平面から曲がっていく様子を再生">▶</button>
+      </div>
+      <input type="range" id="somStep" min="0" max="60" value="60">
+    </div>
+
+    <h2>表示</h2>
+    <div class="row"><label class="muted"><input type="checkbox" id="showSheet" checked> 面</label>
+      <label class="muted"><input type="checkbox" id="showLines" checked> 射影の線</label>
+      <label class="muted"><input type="checkbox" id="showProj"> 射影した点</label></div>
+    <div class="row"><label class="muted">点の大きさ <input type="number" id="ptSize" min="2" max="14" value="6" style="width:56px"></label></div>
+    <div id="legend"></div>
+
+    <h2>当てはまり</h2>
+    <table class="metrics" id="metrics"></table>
+    <div class="muted" style="margin-top:4px">近傍の保存: 3 次元で近い 10 点のうち，2 次元の地図でも近い 10 点に入る割合の平均．</div>
+
+    <h2>選んだ点</h2>
+    <div id="selbox" class="muted">点をクリック (Shift で追加)．右の地図では右上の道具の投げ縄・矩形で囲める．Esc で解除．</div>
+  </aside>
+  <section id="panes">
+    <div class="pane" data-p="l">
+      <div class="bar2"><span class="name">3 次元の点と面</span>
+        <span class="seg"><button data-cam="iso">斜</button><button data-cam="top">面の正面</button><button data-cam="edge">面の横</button></span>
+      </div>
+      <div class="plot" id="plot3"></div>
+    </div>
+    <div class="pane" data-p="r">
+      <div class="bar2"><span class="name">面の上の座標 (2 次元の地図)</span><span id="mapAxes" class="muted"></span></div>
+      <div class="plot" id="plot2"></div>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ============================================================ 道具
+function $(s, r) { return (r || document).querySelector(s); }
+function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function toast(msg) { var t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove("show"); }, 2600); }
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss(rnd) { var u = 1 - rnd(), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function toRGB(c) { if (c[0] === "#") return [1, 3, 5].map(function (i) { return parseInt(c.substr(i, 2), 16); }); return (c.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number); }
+function mix(a, b, t) { var pa = toRGB(a), pb = toRGB(b); return "rgb(" + pa.map(function (v, i) { return Math.round(v + (pb[i] - v) * t); }).join(",") + ")"; }
+function seq(t) { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? mix(css("--seq-lo"), css("--seq-mid"), t * 2) : mix(css("--seq-mid"), css("--seq-hi"), (t - 0.5) * 2); }
+function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function d2(a, b) { var x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return x * x + y * y + z * z; }
+function fmt(x, k) { return isFinite(x) ? x.toFixed(k == null ? 3 : k) : "—"; }
+
+// ============================================================ 状態
+var S = {
+  X: [], color: [], colorKind: "seq", colorLabel: "", cats: [],   // 3 次元の点，色の値 (0–1 か区分)
+  method: "pca", seed: 1,
+  fit: null,          // {proj: [[x,y,z]], map: [[u,v]], sheet: {x,y,z 2 次元配列}, err, extra}
+  som: null,          // {K, snaps: [nodes...], grid}
+  somStep: 60, playing: null,
+  selected: new Set(), hover: null,
+  knn3: null,
+};
+
+// ============================================================ データ
+// 色は「面の上の本当の位置」(固有の座標) を表す．地図の上で色の順が保たれていれば，面をうまく開けている
+function makeData(kind, n, noise, seed) {
+  var rnd = mulberry32(seed * 7919 + 13), X = [], C = [], label = "", ckind = "seq", cats = [];
+  var R = function (s) { return gauss(rnd) * s; };
+  for (var i = 0; i < n; i++) {
+    var p, c;
+    if (kind === "flat") {
+      var a = R(2), b = R(1), w = R(0.25);
+      // 少し傾ける
+      p = [0.8 * a - 0.4 * b + 0.3 * w, 0.5 * a + 0.8 * b - 0.2 * w, 0.3 * a + 0.3 * b + 0.9 * w]; c = a; label = "第 1 の軸の位置";
+    } else if (kind === "saddle") {
+      var u = Math.max(-2.2, Math.min(2.2, R(1))), v = Math.max(-2.2, Math.min(2.2, R(1)));
+      p = [u, v, 0.45 * (u * u - v * v)]; c = u; label = "面の上の u 座標";
+    } else if (kind === "scurve") {
+      var t = 3 * Math.PI * (rnd() - 0.5), h = 2 * rnd();
+      p = [Math.sin(t), h * 1.2, Math.sign(t) * (Math.cos(t) - 1)]; c = t; label = "曲面に沿った位置 (S の進み)";
+    } else if (kind === "swiss") {
+      var t2 = 1.5 * Math.PI * (1 + 2 * rnd()), h2 = rnd();
+      p = [t2 * Math.cos(t2) / 4, h2 * 5, t2 * Math.sin(t2) / 4]; c = t2; label = "巻きに沿った位置";
+    } else {   // blobs: 球面の上の 4 つの塊
+      var centers = [[1, 0, 0], [0, 1, 0], [-1, 0, 0.2], [0, -0.6, 0.8]];
+      var k = Math.floor(rnd() * 4), cc = centers[k], q = [cc[0] + R(0.25), cc[1] + R(0.25), cc[2] + R(0.25)];
+      var nq = Math.sqrt(dot(q, q)); p = [2 * q[0] / nq, 2 * q[1] / nq, 2 * q[2] / nq]; c = k; ckind = "cat"; label = "塊"; cats = ["塊 1", "塊 2", "塊 3", "塊 4"];
+    }
+    if (noise > 0) p = [p[0] + R(noise), p[1] + R(noise), p[2] + R(noise)];
+    X.push(p); C.push(c);
+  }
+  return { X: X, C: C, label: label, kind: ckind, cats: cats };
+}
+function setData(d) {
+  S.X = d.X; S.colorKind = d.kind; S.colorLabel = d.label; S.cats = d.cats || [];
+  if (d.kind === "seq") {
+    var lo = Math.min.apply(null, d.C), hi = Math.max.apply(null, d.C);
+    S.color = d.C.map(function (c) { return hi > lo ? (c - lo) / (hi - lo) : 0.5; });
+  } else S.color = d.C;
+  S.selected = new Set(); S.hover = null;
+  S.knn3 = knnIndex(S.X, 10);
+  $("#colorNote").textContent = d.label ? "点の色: " + d.label + "．地図の上で色の並びが保たれていれば，面がうまく開けている．" : "";
+  fitAll(); render(true);
+}
+function pointColor(i) {
+  if (S.colorKind === "cat") return css("--s" + (1 + (S.color[i] % 5)));
+  if (S.colorKind === "none") return css("--accent");
+  return seq(S.color[i]);
+}
+
+// ============================================================ 主成分分析
+function mean(X) { var m = [0, 0, 0]; X.forEach(function (p) { m[0] += p[0]; m[1] += p[1]; m[2] += p[2]; }); return m.map(function (v) { return v / X.length; }); }
+// 3×3 の対称行列の固有値分解 (Jacobi 法)
+function eig3(A) {
+  var a = A.map(function (r) { return r.slice(); }), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (var sweep = 0; sweep < 50; sweep++) {
+    var off = Math.abs(a[0][1]) + Math.abs(a[0][2]) + Math.abs(a[1][2]); if (off < 1e-12) break;
+    for (var p = 0; p < 2; p++) for (var q = p + 1; q < 3; q++) {
+      if (Math.abs(a[p][q]) < 1e-15) continue;
+      var th = (a[q][q] - a[p][p]) / (2 * a[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+      var c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (var k = 0; k < 3; k++) { var akp = a[k][p], akq = a[k][q]; a[k][p] = c * akp - s * akq; a[k][q] = s * akp + c * akq; }
+      for (k = 0; k < 3; k++) { var apk = a[p][k], aqk = a[q][k]; a[p][k] = c * apk - s * aqk; a[q][k] = s * apk + c * aqk; }
+      for (k = 0; k < 3; k++) { var vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq; }
+    }
+  }
+  var vals = [a[0][0], a[1][1], a[2][2]], idx = [0, 1, 2].sort(function (i, j) { return vals[j] - vals[i]; });
+  return { vals: idx.map(function (i) { return vals[i]; }), vecs: idx.map(function (i) { return [V[0][i], V[1][i], V[2][i]]; }) };
+}
+function pca(X) {
+  var m = mean(X), C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  X.forEach(function (p) { var d = sub(p, m); for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) C[i][j] += d[i] * d[j]; });
+  for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) C[i][j] /= X.length;
+  var e = eig3(C);
+  // 向きをそろえる (最大成分を正に)
+  e.vecs = e.vecs.map(function (v) { var k = [0, 1, 2].reduce(function (a, b) { return Math.abs(v[b]) > Math.abs(v[a]) ? b : a; }, 0); return v[k] < 0 ? v.map(function (x) { return -x; }) : v; });
+  var e3 = e.vecs[0], e1 = e.vecs[1];  // 右手系にする
+  e.vecs[2] = [e3[1] * e1[2] - e3[2] * e1[1], e3[2] * e1[0] - e3[0] * e1[2], e3[0] * e1[1] - e3[1] * e1[0]];
+  var U = X.map(function (p) { var d = sub(p, m); return [dot(d, e.vecs[0]), dot(d, e.vecs[1]), dot(d, e.vecs[2])]; });
+  return { m: m, E: e.vecs, vals: e.vals, U: U };
+}
+function fromFrame(P, u, v, w) { var E = P.E; return [P.m[0] + u * E[0][0] + v * E[1][0] + w * E[2][0], P.m[1] + u * E[0][1] + v * E[1][1] + w * E[2][1], P.m[2] + u * E[0][2] + v * E[1][2] + w * E[2][2]]; }
+function quantile(a, q) { var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.min(b.length - 1, Math.max(0, Math.round(q * (b.length - 1))))]; }
+function frameRange(P) {
+  var us = P.U.map(function (r) { return r[0]; }), vs = P.U.map(function (r) { return r[1]; });
+  var u0 = quantile(us, 0.01), u1 = quantile(us, 0.99), v0 = quantile(vs, 0.01), v1 = quantile(vs, 0.99);
+  var pu = (u1 - u0) * 0.08, pv = (v1 - v0) * 0.08;
+  return [u0 - pu, u1 + pu, v0 - pv, v1 + pv];
+}
+function gridSheet(f, rng, n) {
+  var X = [], Y = [], Z = [];
+  for (var i = 0; i < n; i++) {
+    var rx = [], ry = [], rz = [];
+    for (var j = 0; j < n; j++) {
+      var u = rng[0] + (rng[1] - rng[0]) * i / (n - 1), v = rng[2] + (rng[3] - rng[2]) * j / (n - 1), p = f(u, v);
+      rx.push(p[0]); ry.push(p[1]); rz.push(p[2]);
+    }
+    X.push(rx); Y.push(ry); Z.push(rz);
+  }
+  return { x: X, y: Y, z: Z };
+}
+
+// ============================================================ 3 つの面
+function fitPCA() {
+  var P = pca(S.X), tot = P.vals[0] + P.vals[1] + P.vals[2];
+  var proj = P.U.map(function (r) { return fromFrame(P, r[0], r[1], 0); });
+  return { proj: proj, map: P.U.map(function (r) { return [r[0], r[1]]; }), sheet: gridSheet(function (u, v) { return fromFrame(P, u, v, 0); }, frameRange(P), 12),
+    axes: ["第 1 主成分", "第 2 主成分"],
+    extra: [["寄与率 (第 1，2 主成分)", fmt(P.vals[0] / tot, 3) + "，" + fmt(P.vals[1] / tot, 3)], ["累積寄与率", fmt((P.vals[0] + P.vals[1]) / tot, 3)]] };
+}
+// 主成分の座標 (u, v, w) で w = f(u, v) = 2 次式 を最小二乗で当てはめ，各点から曲面への最も近い点を求める
+function solve(A, b) {
+  var n = b.length, M = A.map(function (r, i) { return r.concat([b[i]]); });
+  for (var c = 0; c < n; c++) {
+    var piv = c; for (var r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    var t = M[c]; M[c] = M[piv]; M[piv] = t;
+    for (r = 0; r < n; r++) if (r !== c) { var f = M[r][c] / M[c][c]; for (var k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return M.map(function (r, i) { return r[n] / r[i]; });
+}
+function fitQuad() {
+  var P = pca(S.X), A = [], b = [0, 0, 0, 0, 0, 0];
+  for (var i = 0; i < 6; i++) A.push([0, 0, 0, 0, 0, 0]);
+  var phi = function (u, v) { return [1, u, v, u * u, u * v, v * v]; };
+  P.U.forEach(function (r) { var f = phi(r[0], r[1]); for (var i = 0; i < 6; i++) { b[i] += f[i] * r[2]; for (var j = 0; j < 6; j++) A[i][j] += f[i] * f[j]; } });
+  for (i = 0; i < 6; i++) A[i][i] += 1e-9;
+  var c = solve(A, b);
+  var F = function (u, v) { return c[0] + c[1] * u + c[2] * v + c[3] * u * u + c[4] * u * v + c[5] * v * v; };
+  var Fu = function (u, v) { return c[1] + 2 * c[3] * u + c[4] * v; }, Fv = function (u, v) { return c[2] + c[4] * u + 2 * c[5] * v; };
+  var map = [], proj = [];
+  P.U.forEach(function (r) {
+    // Gauss–Newton: (u', v') を動かして (u'−u)² + (v'−v)² + (F(u',v')−w)² を小さく
+    var u = r[0], v = r[1];
+    for (var it = 0; it < 12; it++) {
+      var e = [u - r[0], v - r[1], F(u, v) - r[2]], fu = Fu(u, v), fv = Fv(u, v);
+      var a11 = 1 + fu * fu, a12 = fu * fv, a22 = 1 + fv * fv, g1 = e[0] + fu * e[2], g2 = e[1] + fv * e[2], det = a11 * a22 - a12 * a12;
+      var du = (a22 * g1 - a12 * g2) / det, dv = (a11 * g2 - a12 * g1) / det;
+      u -= du; v -= dv; if (Math.abs(du) + Math.abs(dv) < 1e-9) break;
+    }
+    map.push([u, v]); proj.push(fromFrame(P, u, v, F(u, v)));
+  });
+  var ss = 0, st = 0, mw = 0; P.U.forEach(function (r) { mw += r[2]; }); mw /= P.U.length;
+  P.U.forEach(function (r) { ss += Math.pow(r[2] - F(r[0], r[1]), 2); st += Math.pow(r[2] - mw, 2); });
+  return { proj: proj, map: map, sheet: gridSheet(function (u, v) { return fromFrame(P, u, v, F(u, v)); }, frameRange(P), 18),
+    axes: ["u (第 1 主成分の向き)", "v (第 2 主成分の向き)"],
+    extra: [["第 3 主成分の向きの説明率 (R²)", fmt(st > 0 ? 1 - ss / st : 0, 3)]] };
+}
+// 自己組織化写像 (一括学習)．K×K の格子を主成分の平面に置いて始め，近傍の幅を狭めながら点群に沿わせる．
+// 各段階の格子を保存しておき，スライダーで「平面から曲面へ」曲がっていく様子を見る
+function trainSOM(K, T) {
+  // 格子は長辺 K，短辺は主成分の広がりの比で決める (Ka × Kb)
+  var P = pca(S.X), rng = frameRange(P), nodes = [], grid = [];
+  var Ka = K, Kb = Math.max(4, Math.min(K, Math.round(K * (rng[3] - rng[2]) / (rng[1] - rng[0]))));
+  for (var i = 0; i < Ka; i++) for (var j = 0; j < Kb; j++) {
+    nodes.push(fromFrame(P, rng[0] + (rng[1] - rng[0]) * i / (Ka - 1), rng[2] + (rng[3] - rng[2]) * j / (Kb - 1), 0)); grid.push([i, j]);
+  }
+  var snaps = [nodes.map(function (p) { return p.slice(); })], n = S.X.length, M = Ka * Kb;
+  var s0 = Math.max(Ka, Kb) / 2, s1 = 0.7;
+  for (var t = 0; t < T; t++) {
+    var sig = s0 * Math.pow(s1 / s0, t / Math.max(1, T - 1));
+    var bmu = S.X.map(function (x) { var best = 0, bd = Infinity; for (var k = 0; k < M; k++) { var dd = d2(x, nodes[k]); if (dd < bd) { bd = dd; best = k; } } return best; });
+    var num = nodes.map(function () { return [0, 0, 0]; }), den = new Array(M).fill(0);
+    // 勝者ごとに点を集めてから近傍へ配る (O(M² + n))
+    var acc = nodes.map(function () { return [0, 0, 0, 0]; });
+    for (var a = 0; a < n; a++) { var q = acc[bmu[a]]; q[0] += S.X[a][0]; q[1] += S.X[a][1]; q[2] += S.X[a][2]; q[3]++; }
+    for (var k = 0; k < M; k++) {
+      if (!acc[k][3]) continue;
+      for (var m = 0; m < M; m++) {
+        var gi = grid[k][0] - grid[m][0], gj = grid[k][1] - grid[m][1], h = Math.exp(-(gi * gi + gj * gj) / (2 * sig * sig));
+        if (h < 1e-4) continue;
+        num[m][0] += h * acc[k][0]; num[m][1] += h * acc[k][1]; num[m][2] += h * acc[k][2]; den[m] += h * acc[k][3];
+      }
+    }
+    nodes = nodes.map(function (p, k) { return den[k] > 1e-12 ? [num[k][0] / den[k], num[k][1] / den[k], num[k][2] / den[k]] : p; });
+    snaps.push(nodes.map(function (p) { return p.slice(); }));
+  }
+  // 格子の 1 目の長さ (地図の縮尺をそろえるため)
+  var last = snaps[snaps.length - 1], L = 0, c = 0;
+  for (i = 0; i < Ka; i++) for (j = 0; j + 1 < Kb; j++) { L += Math.sqrt(d2(last[i * Kb + j], last[i * Kb + j + 1])); c++; }
+  return { K: K, Ka: Ka, Kb: Kb, T: T, snaps: snaps, grid: grid, unit: L / c };
+}
+// 格子の 1 つの升 (4 つの格子点) を双線形の小さな面とみて，点から最も近い面の上の点を求める
+function patchProject(x, A, B, C, D) {
+  var sP = 0.5, tP = 0.5, P, i;
+  for (var it = 0; it < 8; it++) {
+    P = [0, 1, 2].map(function (k) { return (1 - sP) * (1 - tP) * A[k] + sP * (1 - tP) * B[k] + (1 - sP) * tP * C[k] + sP * tP * D[k]; });
+    var Ps = [0, 1, 2].map(function (k) { return (1 - tP) * (B[k] - A[k]) + tP * (D[k] - C[k]); });
+    var Pt = [0, 1, 2].map(function (k) { return (1 - sP) * (C[k] - A[k]) + sP * (D[k] - B[k]); });
+    var e = sub(P, x), a11 = dot(Ps, Ps), a12 = dot(Ps, Pt), a22 = dot(Pt, Pt), g1 = dot(Ps, e), g2 = dot(Pt, e), det = a11 * a22 - a12 * a12;
+    if (Math.abs(det) < 1e-14) break;
+    sP = Math.max(0, Math.min(1, sP - (a22 * g1 - a12 * g2) / det)); tP = Math.max(0, Math.min(1, tP - (a11 * g2 - a12 * g1) / det));
+  }
+  P = [0, 1, 2].map(function (k) { return (1 - sP) * (1 - tP) * A[k] + sP * (1 - tP) * B[k] + (1 - sP) * tP * C[k] + sP * tP * D[k]; });
+  return { p: P, s: sP, t: tP, d: d2(P, x) };
+}
+function fitSOMAt(step) {
+  var som = S.som, Ka = som.Ka, Kb = som.Kb, nodes = som.snaps[Math.min(step, som.snaps.length - 1)], M = Ka * Kb, u = som.unit;
+  var at = function (i, j) { return nodes[i * Kb + j]; };
+  var map = [], proj = [];
+  S.X.forEach(function (x) {
+    // 最も近い格子点のまわりの 4 つの升に射影し，最も近いものを取る
+    var best = 0, bd = Infinity;
+    for (var k = 0; k < M; k++) { var dd = d2(x, nodes[k]); if (dd < bd) { bd = dd; best = k; } }
+    var bi = Math.floor(best / Kb), bj = best % Kb, win = null;
+    [[-1, -1], [-1, 0], [0, -1], [0, 0]].forEach(function (o) {
+      var i0 = bi + o[0], j0 = bj + o[1]; if (i0 < 0 || j0 < 0 || i0 + 1 >= Ka || j0 + 1 >= Kb) return;
+      var r = patchProject(x, at(i0, j0), at(i0 + 1, j0), at(i0, j0 + 1), at(i0 + 1, j0 + 1));
+      if (!win || r.d < win.d) { win = r; win.i = i0 + r.s; win.j = j0 + r.t; }
+    });
+    if (!win) win = { p: nodes[best], i: bi, j: bj };
+    proj.push(win.p); map.push([win.i * u, win.j * u]);
+  });
+  var X = [], Y = [], Z = [];
+  for (var a = 0; a < Ka; a++) { var rx = [], ry = [], rz = []; for (var b = 0; b < Kb; b++) { var q = at(a, b); rx.push(q[0]); ry.push(q[1]); rz.push(q[2]); } X.push(rx); Y.push(ry); Z.push(rz); }
+  return { proj: proj, map: map, sheet: { x: X, y: Y, z: Z }, axes: ["格子の 1 本目の向き", "格子の 2 本目の向き"],
+    extra: [["格子", Ka + " × " + Kb], ["学習の段階", step + " / " + som.T]] };
+}
+var NOTES = {
+  pca: "<b>平面 (PCA)</b>: 分散が最大になる平面に，各点から垂直に射影する．面の上の座標がそのまま第 1，第 2 主成分．曲がった面に乗った点は，射影すると重なってしまう (ロールでは色が混ざり，S 字は曲がったまま写る)．",
+  quad: "<b>2 次曲面</b>: 主成分の座標 (u, v, w) で w を u と v の 2 次式で当てはめ，各点から曲面の最も近い点へ射影する．鞍形はほぼ完全に開けるが，S 字やロールのように 2 次式で書けない曲がりには足りない．地図の座標は曲面の上の (u, v) (長さの伸びは直していない)．",
+  som: "<b>主曲面 (自己組織化写像)</b>: 平面の格子から始め，近傍の幅を狭めながら格子点を点群の重心へ引き寄せて曲げる (離散の主曲面)．地図の座標は格子の座標 (点は最も近い升に射影．格子の外の点は縁に寄る)．スライダーで平面から曲がっていく様子を見られる．幅を早く狭めすぎると格子がねじれ，面が折れ重なる．ロールは格子が巻きをまたいで張ってしまい，うまく開けない (近傍をたどる方法の出番)．",
+};
+function fitAll() {
+  if (!S.X.length) { S.fit = null; return; }
+  if (S.method === "pca") S.fit = fitPCA();
+  else if (S.method === "quad") S.fit = fitQuad();
+  else {
+    var K = clampInt($("#somK").value, 4, 30, 16), T = clampInt($("#somT").value, 5, 200, 60);
+    if (!S.som || S.som.K !== K || S.som.T !== T || S.som.X !== S.X) { S.som = trainSOM(K, T); S.som.X = S.X; S.somStep = T; }
+    $("#somStep").max = T; $("#somStep").value = S.somStep;
+    S.fit = fitSOMAt(S.somStep);
+  }
+  // 当てはまり: 面までの平均二乗距離 (全体の分散に対する比)，近傍の保存
+  var m = mean(S.X), tot = 0, err = 0;
+  S.X.forEach(function (p, i) { tot += d2(p, m); err += d2(p, S.fit.proj[i]); });
+  S.fit.err = err / S.X.length; S.fit.errRatio = err / tot;
+  S.fit.knn = knnPreserve(S.knn3, S.fit.map, 10);
+  $("#methodNote").innerHTML = NOTES[S.method];
+  $("#somBox").style.display = S.method === "som" ? "" : "none";
+  $("#somStepLab").textContent = S.method === "som" ? S.somStep + " / " + S.som.T : "";
+}
+function clampInt(v, a, b, d) { v = parseInt(v, 10); return isFinite(v) ? Math.max(a, Math.min(b, v)) : d; }
+
+// ============================================================ 近傍
+function knnIndex(P, k) {
+  var n = P.length, dim = P[0] ? P[0].length : 0, out = [];
+  for (var i = 0; i < n; i++) {
+    var best = [];
+    for (var j = 0; j < n; j++) {
+      if (j === i) continue; var dd = 0; for (var c = 0; c < dim; c++) { var t = P[i][c] - P[j][c]; dd += t * t; }
+      if (best.length < k || dd < best[best.length - 1][0]) {
+        var pos = best.length; while (pos > 0 && best[pos - 1][0] > dd) pos--;
+        best.splice(pos, 0, [dd, j]); if (best.length > k) best.pop();
+      }
+    }
+    out.push(best.map(function (e) { return e[1]; }));
+  }
+  return out;
+}
+function knnPreserve(K3, map, k) {
+  if (!K3 || map.length > 3000) return NaN;
+  var K2 = knnIndex(map, k), tot = 0;
+  for (var i = 0; i < map.length; i++) { var s = new Set(K2[i]); tot += K3[i].filter(function (j) { return s.has(j); }).length / k; }
+  return tot / map.length;
+}
+
+// ============================================================ 描画
+var CAM = {
+  iso: { eye: { x: 1.5, y: -1.5, z: 0.9 }, up: { x: 0, y: 0, z: 1 } },
+};
+function sheetCamera(kind) {
+  // 主成分の向きから「面の正面」「面の横」を決める
+  var P = pca(S.X), n = P.E[2], e1 = P.E[0], f = 2.2;
+  if (kind === "top") return { eye: { x: n[0] * f, y: n[1] * f, z: n[2] * f }, up: { x: P.E[1][0], y: P.E[1][1], z: P.E[1][2] }, center: { x: 0, y: 0, z: 0 } };
+  if (kind === "edge") return { eye: { x: P.E[1][0] * f, y: P.E[1][1] * f, z: P.E[1][2] * f }, up: { x: n[0], y: n[1], z: n[2] }, center: { x: 0, y: 0, z: 0 } };
+  return { eye: CAM.iso.eye, up: CAM.iso.up, center: { x: 0, y: 0, z: 0 } };
+}
+function render(reset) {
+  if (!S.fit) return;
+  var X = S.X, F = S.fit, n = X.length, sz = clampInt($("#ptSize").value, 2, 14, 6), hasSel = S.selected.size > 0;
+  var cols = X.map(function (_, i) { return pointColor(i); });
+  var tx = function (i) { return "点 " + (i + 1) + (S.colorKind === "cat" ? "<br>" + S.cats[S.color[i]] : "<br>" + S.colorLabel + ": " + fmt(S.color[i], 2)); };
+  var texts = X.map(function (_, i) { return tx(i); }), ids = X.map(function (_, i) { return i; });
+  // ---- 3 次元
+  var t3 = [];
+  t3.push({ type: "scatter3d", mode: "markers", name: "pts", x: X.map(function (p) { return p[0]; }), y: X.map(function (p) { return p[1]; }), z: X.map(function (p) { return p[2]; }),
+    customdata: ids, text: texts, hovertemplate: "%{text}<extra></extra>", marker: { size: sz * 0.55, color: cols, opacity: hasSel ? 0.25 : 0.85 } });
+  if ($("#showSheet").checked) {
+    var sc = css("--sheet");
+    t3.push({ type: "surface", name: "sheet", x: F.sheet.x, y: F.sheet.y, z: F.sheet.z, surfacecolor: F.sheet.z.map(function (r) { return r.map(function () { return 0; }); }),
+      colorscale: [[0, sc], [1, sc]], showscale: false, opacity: 0.28, hoverinfo: "skip",
+      lighting: { ambient: 0.9, diffuse: 0.3, specular: 0.05 } });
+    // 格子の線 (面の曲がりが見えるように)
+    var gx = [], gy = [], gz = [], R = F.sheet.x.length, Cn = F.sheet.x[0].length;
+    for (var a = 0; a < R; a++) { for (var b = 0; b < Cn; b++) { gx.push(F.sheet.x[a][b]); gy.push(F.sheet.y[a][b]); gz.push(F.sheet.z[a][b]); } gx.push(null); gy.push(null); gz.push(null); }
+    for (b = 0; b < Cn; b++) { for (a = 0; a < R; a++) { gx.push(F.sheet.x[a][b]); gy.push(F.sheet.y[a][b]); gz.push(F.sheet.z[a][b]); } gx.push(null); gy.push(null); gz.push(null); }
+    t3.push({ type: "scatter3d", mode: "lines", name: "grid", x: gx, y: gy, z: gz, hoverinfo: "skip", line: { color: sc, width: 2 }, opacity: 0.55 });
+  }
+  var showIdx = hasSel ? Array.from(S.selected) : ids;
+  if ($("#showLines").checked) {
+    var lx = [], ly = [], lz = [], stepL = hasSel ? 1 : Math.max(1, Math.ceil(n / 400));
+    showIdx.forEach(function (i, k) { if (k % stepL) return; var p = X[i], q = F.proj[i]; lx.push(p[0], q[0], null); ly.push(p[1], q[1], null); lz.push(p[2], q[2], null); });
+    t3.push({ type: "scatter3d", mode: "lines", name: "lines", x: lx, y: ly, z: lz, hoverinfo: "skip", line: { color: css("--text-muted"), width: 2 }, opacity: 0.6 });
+  }
+  if ($("#showProj").checked) {
+    t3.push({ type: "scatter3d", mode: "markers", name: "proj", x: showIdx.map(function (i) { return F.proj[i][0]; }), y: showIdx.map(function (i) { return F.proj[i][1]; }), z: showIdx.map(function (i) { return F.proj[i][2]; }),
+      hoverinfo: "skip", marker: { size: sz * 0.4, color: showIdx.map(function (i) { return cols[i]; }), symbol: "diamond", opacity: 0.9 } });
+  }
+  var sel = Array.from(S.selected);
+  t3.push({ type: "scatter3d", mode: "markers", name: "sel", x: sel.map(function (i) { return X[i][0]; }), y: sel.map(function (i) { return X[i][1]; }), z: sel.map(function (i) { return X[i][2]; }),
+    customdata: sel, text: sel.map(tx), hovertemplate: "%{text}<extra></extra>", marker: { size: sz * 0.9, color: sel.map(function (i) { return cols[i]; }), opacity: 1, line: { color: css("--ring"), width: 2 } } });
+  var hv = S.hover != null ? [S.hover] : [];
+  t3.push({ type: "scatter3d", mode: "markers", name: "hover", x: hv.map(function (i) { return X[i][0]; }), y: hv.map(function (i) { return X[i][1]; }), z: hv.map(function (i) { return X[i][2]; }),
+    hoverinfo: "skip", marker: { size: sz * 1.8, color: css("--accent"), symbol: "circle-open", opacity: 0.9 } });
+  var ax = function (t) { return { title: { text: t, font: { size: 11, color: css("--text-muted") } }, gridcolor: css("--grid"), zerolinecolor: css("--grid"), tickfont: { size: 10, color: css("--text-muted") }, showspikes: false }; };
+  var L3 = { paper_bgcolor: css("--surface-1"), font: { color: css("--text-primary") }, margin: { l: 0, r: 0, t: 0, b: 0 }, showlegend: false,
+    scene: { xaxis: ax("x"), yaxis: ax("y"), zaxis: ax("z"), bgcolor: css("--surface-1"), aspectmode: "data", dragmode: "orbit" },
+    uirevision: "3d:" + S.dataKey, hoverlabel: { bgcolor: css("--surface-1"), bordercolor: css("--line"), font: { color: css("--text-primary") } } };
+  if (reset) L3.scene.camera = sheetCamera("iso");
+  // 3D は描き直しの途中にクリックやホバーの出来事を出し直すことがあるので，描き直しの間は受けない
+  S.rendering = true;
+  try { Plotly.react("plot3", t3, L3, { responsive: true, displaylogo: false, modeBarButtonsToRemove: ["toImage", "resetCameraLastSave3d", "hoverClosest3d"] }); }
+  finally { S.rendering = false; }
+  // ---- 2 次元
+  var M = F.map, t2 = [];
+  var base = { type: "scattergl", mode: "markers", selectedpoints: null };
+  t2.push(Object.assign({}, base, { name: "pts", x: M.map(function (p) { return p[0]; }), y: M.map(function (p) { return p[1]; }), customdata: ids, text: texts, hovertemplate: "%{text}<extra></extra>",
+    marker: { size: sz, color: cols, opacity: hasSel ? 0.3 : 0.9, line: { width: 0.5, color: css("--surface-1") } },
+    selected: { marker: { opacity: hasSel ? 0.3 : 0.9 } }, unselected: { marker: { opacity: hasSel ? 0.3 : 0.9 } } }));
+  t2.push(Object.assign({}, base, { name: "sel", x: sel.map(function (i) { return M[i][0]; }), y: sel.map(function (i) { return M[i][1]; }), customdata: sel, text: sel.map(tx), hovertemplate: "%{text}<extra></extra>",
+    marker: { size: sz * 1.4, color: sel.map(function (i) { return cols[i]; }), line: { width: 2, color: css("--ring") } },
+    selected: { marker: { opacity: 1 } }, unselected: { marker: { opacity: 1 } } }));
+  t2.push(Object.assign({}, base, { name: "hover", x: hv.map(function (i) { return M[i][0]; }), y: hv.map(function (i) { return M[i][1]; }), hoverinfo: "skip",
+    marker: { size: sz * 2.6, color: css("--accent"), symbol: "circle-open", line: { width: 2 } } }));
+  var ax2 = function (t) { return { title: { text: t, font: { size: 11, color: css("--text-muted") } }, gridcolor: css("--grid"), zerolinecolor: css("--grid"), linecolor: css("--line"), tickfont: { size: 10, color: css("--text-muted") } }; };
+  var L2 = { paper_bgcolor: css("--surface-1"), plot_bgcolor: css("--surface-1"), font: { color: css("--text-primary") }, margin: { l: 44, r: 10, t: 10, b: 40 }, showlegend: false,
+    xaxis: ax2(F.axes[0]), yaxis: Object.assign(ax2(F.axes[1]), { scaleanchor: "x", scaleratio: 1 }), dragmode: "pan", hovermode: "closest", selections: [],
+    uirevision: "2d:" + S.dataKey + ":" + S.method, hoverlabel: L3.hoverlabel };
+  S.rendering = true;
+  try { Plotly.react("plot2", t2, L2, { responsive: true, displaylogo: false, scrollZoom: true, modeBarButtonsToRemove: ["toImage", "autoScale2d", "hoverClosestCartesian", "hoverCompareCartesian", "toggleSpikelines"] }); }
+  finally { S.rendering = false; }
+  renderSide();
+}
+function renderSide() {
+  var F = S.fit;
+  var rows = [["面までの平均二乗距離", fmt(F.err, 4)], ["(全体の分散に対する比)", fmt(F.errRatio, 3)], ["近傍の保存 (k = 10)", isFinite(F.knn) ? (100 * F.knn).toFixed(0) + "%" : "—"]].concat(F.extra);
+  $("#metrics").innerHTML = rows.map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td></tr>"; }).join("");
+  var lg = $("#legend");
+  if (S.colorKind === "seq") lg.innerHTML = '<div class="bar" style="background:linear-gradient(90deg,' + css("--seq-lo") + ',' + css("--seq-mid") + ',' + css("--seq-hi") + ')"></div><div class="row muted" style="justify-content:space-between"><span>始め</span><span>' + S.colorLabel + '</span><span>終わり</span></div>';
+  else if (S.colorKind === "cat") lg.innerHTML = S.cats.map(function (c, k) { return '<span class="muted" style="margin-right:8px"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' + css("--s" + (k + 1)) + '"></span> ' + c + '</span>'; }).join("");
+  else lg.innerHTML = "";
+  var box = $("#selbox"), n = S.selected.size;
+  if (!n) { box.className = "muted"; box.innerHTML = "点をクリック (Shift で追加)．右の地図では右上の道具の投げ縄・矩形で囲める．Esc で解除．"; }
+  else {
+    box.className = "";
+    var errs = Array.from(S.selected).map(function (i) { return d2(S.X[i], F.proj[i]); });
+    var me = errs.reduce(function (a, b) { return a + b; }, 0) / n;
+    box.innerHTML = '<div class="row"><b>' + n + ' 点</b><span class="muted">面までの平均二乗距離 ' + fmt(me, 4) + '</span><span class="grow"></span><button id="selClear">解除</button></div>' +
+      '<div class="muted">左では選んだ点の射影の線だけを描く．</div>';
+    $("#selClear").onclick = function () { S.selected = new Set(); render(); };
+  }
+  $("#mapAxes").textContent = F.axes.join(" × ");
+}
+
+// ============================================================ 操作
+function bindPlots() {
+  ["plot3", "plot2"].forEach(function (id) {
+    var el = document.getElementById(id);
+    el.on("plotly_click", function (ev) {
+      if (S.rendering) return;
+      var pt = ev.points && ev.points.find(function (p) { return p.customdata != null; }); if (!pt) return;
+      var i = pt.customdata, add = ev.event && (ev.event.shiftKey || ev.event.metaKey || ev.event.ctrlKey);
+      if (!add && S.selected.size === 1 && S.selected.has(i)) return;
+      if (add) { if (S.selected.has(i)) S.selected.delete(i); else S.selected.add(i); } else S.selected = new Set([i]);
+      // 3D はクリックを自分の描画の途中で出すので，描き直しはその後に回す
+      setTimeout(function () { render(); }, 0);
+    });
+    // ホバーの輪はもう一方の図だけに描く (ホバーした図そのものを書き換えると，3D の回転や 2D の移動が途切れる)．ボタンを押している間は描かない
+    el.on("plotly_hover", function (ev) { if (S.rendering || S.dragging) return; var pt = ev.points && ev.points.find(function (p) { return p.customdata != null; }); if (!pt || S.hover === pt.customdata) return; S.hover = pt.customdata; setTimeout(function () { renderHover(id); }, 0); });
+    el.on("plotly_unhover", function () { if (S.rendering || S.dragging || S.hover == null) return; S.hover = null; setTimeout(function () { renderHover(id); }, 0); });
+    el.addEventListener("pointerdown", function () { S.dragging = true; }, true);
+  });
+  window.addEventListener("pointerup", function () { S.dragging = false; }, true);
+  document.getElementById("plot2").on("plotly_selected", function (ev) {
+    if (S.rendering || !ev || !ev.points || !ev.points.length) return;
+    S.selected = new Set(ev.points.filter(function (p) { return p.data.name === "pts" || p.data.name === "sel"; }).map(function (p) { return p.customdata; }));
+    toast(S.selected.size + " 点を選んだ．左で射影の線と位置を確かめる"); render();
+  });
+}
+// ホバーの輪だけを書き換える (左右で連動)
+function renderHover(src) {
+  if (S.dragging) return;
+  var hv = S.hover != null ? [S.hover] : [], X = S.X, M = S.fit.map;
+  var e3 = document.getElementById("plot3"), e2 = document.getElementById("plot2");
+  var k3 = e3.data.findIndex(function (t) { return t.name === "hover"; }), k2 = e2.data.findIndex(function (t) { return t.name === "hover"; });
+  S.rendering = true;
+  try {
+    if (src !== "plot3") Plotly.restyle(e3, { x: [hv.map(function (i) { return X[i][0]; })], y: [hv.map(function (i) { return X[i][1]; })], z: [hv.map(function (i) { return X[i][2]; })] }, [k3]);
+    if (src !== "plot2") Plotly.restyle(e2, { x: [hv.map(function (i) { return M[i][0]; })], y: [hv.map(function (i) { return M[i][1]; })] }, [k2]);
+  } finally { S.rendering = false; }
+}
+function regenerate(newSeed) {
+  if (newSeed) S.seed++;
+  var kind = $("#dataset").value;
+  if (kind === "csv") { if (!S.csvData) { $("#csvFile").click(); return; } S.dataKey = "csv" + S.seed; setData(S.csvData); return; }
+  var n = clampInt($("#nPts").value, 100, 3000, 800), noise = Math.max(0, Math.min(1, Number($("#noise").value) || 0));
+  S.dataKey = kind + n + noise + S.seed; S.som = null;
+  setData(makeData(kind, n, noise, S.seed));
+}
+function parseCSV(text) {
+  text = text.replace(/^﻿/, "");
+  var lines = text.split(/\r?\n/).filter(function (l) { return l.trim(); }), sep = lines[0].split("\t").length > lines[0].split(",").length ? "\t" : ",";
+  var head = lines[0].split(sep).map(function (h) { return h.trim().replace(/^"|"$/g, ""); });
+  var rows = lines.slice(1).map(function (l) { return l.split(sep).map(function (c) { return c.trim().replace(/^"|"$/g, ""); }); });
+  var num = head.map(function (_, k) { return rows.every(function (r) { return r[k] !== "" && isFinite(Number(r[k])); }); });
+  var low = head.map(function (h) { return h.toLowerCase(); });
+  var pick = ["x", "y", "z"].map(function (c) { return low.indexOf(c); });
+  if (pick.some(function (k) { return k < 0 || !num[k]; })) pick = head.map(function (_, k) { return k; }).filter(function (k) { return num[k]; }).slice(0, 3);
+  if (pick.length < 3) throw new Error("数値の列が 3 つ要る");
+  var cc = head.findIndex(function (h, k) { return pick.indexOf(k) < 0 && /^(color|colour|label|class|group|t|family)$/i.test(h); });
+  var X = rows.map(function (r) { return pick.map(function (k) { return Number(r[k]); }); }), C, kind = "none", cats = [], label = "";
+  if (cc >= 0) {
+    if (num[cc]) { C = rows.map(function (r) { return Number(r[cc]); }); kind = "seq"; label = head[cc]; }
+    else { cats = Array.from(new Set(rows.map(function (r) { return r[cc]; }))).slice(0, 5); C = rows.map(function (r) { var k = cats.indexOf(r[cc]); return k < 0 ? 4 : k; }); kind = "cat"; label = head[cc]; }
+  } else C = rows.map(function () { return 0; });
+  return { X: X.slice(0, 3000), C: C.slice(0, 3000), kind: kind, cats: cats, label: label };
+}
+function init() {
+  $("#dataset").onchange = function () { regenerate(false); };
+  $("#regen").onclick = function () { regenerate(true); };
+  $("#nPts").onchange = $("#noise").onchange = function () { regenerate(false); };
+  $("#csvBtn").onclick = function () { $("#csvFile").click(); };
+  $("#csvFile").onchange = function (ev) {
+    var f = ev.target.files[0]; if (!f) return; var r = new FileReader();
+    r.onload = function () { try { S.csvData = parseCSV(r.result); $("#dataset").value = "csv"; S.dataKey = "csv" + (++S.seed); S.som = null; setData(S.csvData); toast(f.name + ": " + S.X.length + " 点"); } catch (e) { toast("読めません: " + e.message); } };
+    r.readAsText(f); ev.target.value = "";
+  };
+  $$("#methodSeg button").forEach(function (b) {
+    b.onclick = function () { $$("#methodSeg button").forEach(function (x) { x.classList.toggle("on", x === b); }); S.method = b.dataset.m; stopPlay(); fitAll(); render(); };
+  });
+  $("#somK").onchange = $("#somT").onchange = function () { stopPlay(); fitAll(); render(); };
+  $("#somStep").oninput = function (ev) { stopPlay(); S.somStep = Number(ev.target.value); fitAll(); render(); };
+  $("#somPlay").onclick = function () { if (S.playing) { stopPlay(); return; } startPlay(); };
+  ["showSheet", "showLines", "showProj"].forEach(function (id) { $("#" + id).onchange = function () { render(); }; });
+  $("#ptSize").onchange = function () { render(); };
+  $$("[data-cam]").forEach(function (b) {
+    b.onclick = function () { var c = sheetCamera(b.dataset.cam); Plotly.relayout("plot3", { "scene.camera.eye": c.eye, "scene.camera.up": c.up, "scene.camera.center": c.center }); };
+  });
+  $("#themeBtn").onclick = function () { var dark = getComputedStyle(document.documentElement).colorScheme === "dark"; document.documentElement.dataset.theme = dark ? "light" : "dark"; render(); };
+  if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { render(); });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && document.activeElement.tagName !== "INPUT") { S.selected = new Set(); render(); } });
+  var qs = new URLSearchParams(location.search);
+  if (qs.get("data")) $("#dataset").value = qs.get("data");
+  if (qs.get("method")) { S.method = qs.get("method"); $$("#methodSeg button").forEach(function (x) { x.classList.toggle("on", x.dataset.m === S.method); }); }
+  regenerate(false);
+  bindPlots();
+}
+function startPlay() {
+  if (S.method !== "som" || !S.som) return;
+  if (S.somStep >= S.som.T) S.somStep = 0;
+  $("#somPlay").textContent = "⏸";
+  S.playing = setInterval(function () {
+    S.somStep = Math.min(S.som.T, S.somStep + 1); $("#somStep").value = S.somStep; fitAll(); render();
+    if (S.somStep >= S.som.T) stopPlay();
+  }, 120);
+}
+function stopPlay() { if (S.playing) { clearInterval(S.playing); S.playing = null; } $("#somPlay").textContent = "▶"; }
+init();
+</script>
+<script>window.XP_SRC = [['#colorNote', 'データ'], ['#methodNote', '射影する面'], ['#metrics', '当てはまり']];</script>
+<style>
+#xpBtn { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.xp-src { cursor: zoom-in; }
+#xpOv { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
+#xpOv.show { display: flex; }
+#xpBox { background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.35);
+  width: min(92vw, 1100px); max-height: 88vh; overflow: auto; padding: 18px 26px 22px; position: relative; }
+#xpBox .xp-body { zoom: 1.7; line-height: 1.6; }
+#xpBox .xp-sec + .xp-sec { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+#xpBox .xp-h { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+#xpBox .xp-close { position: absolute; top: 8px; right: 12px; font-size: 20px; line-height: 1; border: 0; background: none; color: var(--text-muted); cursor: pointer; }
+#xpBox .xp-hint { margin-top: 12px; font-size: 12px; color: var(--text-muted); }
+</style>
+<div id="xpOv"><div id="xpBox"><button class="xp-close" title="閉じる (Esc)">×</button><div class="xp-body" id="xpBody"></div>
+<div class="xp-hint">説明を大きく表示 (i または Esc で閉じる．← → の操作はそのまま効く)</div></div></div>
+<script>/* 説明の拡大表示: XP_SRC に並べた要素の中身を大きな窓に写す */
+(function () {
+  var SRC = window.XP_SRC || [], ov = document.getElementById('xpOv'), body = document.getElementById('xpBody'), obs = null;
+  function els() { var out = []; SRC.forEach(function (s) { document.querySelectorAll(s[0]).forEach(function (e) { out.push([e, s[1]]); }); }); return out; }
+  function visible(e) { return e.offsetParent !== null && e.textContent.trim() !== ''; }
+  function fill() {
+    body.innerHTML = '';
+    els().forEach(function (p) { if (!visible(p[0])) return;
+      var sec = document.createElement('div'); sec.className = 'xp-sec';
+      if (p[1]) { var h = document.createElement('div'); h.className = 'xp-h'; h.textContent = p[1]; sec.append(h); }
+      var c = p[0].cloneNode(true); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); });
+      c.querySelectorAll('input,select,button,textarea').forEach(function (x) { x.remove(); });
+      c.classList.remove('xp-src'); c.style.maxHeight = 'none'; c.style.overflow = 'visible'; c.style.border = '0'; c.style.cursor = 'auto';
+      sec.append(c); body.append(sec); });
+    if (!body.children.length) body.textContent = '(この場面の説明はありません)';
+  }
+  function open() { fill(); ov.classList.add('show');
+    obs = new MutationObserver(function () { clearTimeout(obs.t); obs.t = setTimeout(fill, 60); });
+    els().forEach(function (p) { obs.observe(p[0], { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'class'] }); }); }
+  function close() { ov.classList.remove('show'); if (obs) obs.disconnect(); obs = null; }
+  function toggle() { ov.classList.contains('show') ? close() : open(); }
+  var b = document.createElement('button'); b.id = 'xpBtn'; b.textContent = '説明 ⤢'; b.title = '説明を大きく表示 (i)'; b.onclick = toggle;
+  var tb = document.getElementById('themeBtn'); if (tb) tb.before(b); else document.body.append(b);
+  ov.addEventListener('click', function (e) { if (e.target === ov || e.target.classList.contains('xp-close')) close(); });
+  addEventListener('keydown', function (e) {
+    var tag = (e.target.tagName || '').toLowerCase(); if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'i' && !e.metaKey && !e.ctrlKey && !e.altKey) { toggle(); e.preventDefault(); }
+    else if (e.key === 'Escape' && ov.classList.contains('show')) { close(); e.stopImmediatePropagation(); }
+  }, true);
+  els().forEach(function (p) { p[0].classList.add('xp-src'); p[0].title = p[0].title || 'クリックで説明を大きく表示'; });
+  document.addEventListener('click', function (e) {
+    if (ov.contains(e.target) || e.target.closest('button,input,select,a,label,svg,canvas,textarea,.js-plotly-plot')) return;
+    if (e.target.closest('.xp-src')) open();
+  });
+})();</script>
+</body>
+</html>

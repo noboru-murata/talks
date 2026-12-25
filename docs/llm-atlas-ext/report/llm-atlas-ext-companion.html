@@ -2,12 +2,12 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>大規模言語モデルの地図 (拡張版)</title>
+<title>大規模言語モデルの地図</title>
 <style>
 
 span.smallcaps{font-variant: small-caps;}
@@ -2363,8 +2363,8 @@ window.Quarto = {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">大規模言語モデルの地図 (拡張版)</h1>
-<p class="subtitle lead">言語モデルを確率分布の族として並べる</p>
+<h1 class="title">大規模言語モデルの地図</h1>
+<p class="subtitle lead">地図の作り方を整理する</p>
 </div>
 
 
@@ -2394,8 +2394,15 @@ Noboru MURATA<br>
 Faculty of Science and Engineering, Waseda University</p>
 <p><span class="oxq-title-mail"><sup>*</sup> noboru.murata@eb.waseda.ac.jp</span></p>
 </div>
-<section id="llm-の働き" class="level1 page-columns page-full">
-<h1>LLM の働き</h1>
+<div class="abstract oxq-abstract">
+<div class="block-title">
+概要
+</div>
+<p>公開されている大規模言語モデル (LLM) は数多く，その系列や似かたを一望するために，モデルを点として並べた「地図」が描かれるようになった． 本稿では，さまざまな地図の作り方を，モデルの何を測るか (特性量)，違いをどう測るか (距離)，平面にどう置くか (配置) の三つの選択として整理する． はじめに LLM の働きを統計の言葉でまとめて地図の材料を取り出し，次元縮約と多次元尺度構成法の系統を見渡したうえで， ベンチマーク，対数尤度，潜在空間のグラフによる LLM の地図が，それぞれ何を比べているかを述べる．</p>
+<p>本稿は，学外の講演「大規模言語モデルの地図」の内容を，講演の後に補い，組み替えたものです． スライドと解説は，生成 AI (Anthropic の Claude) の助けを借りて作り，加筆しています．説明や式に誤りが含まれている可能性があります．</p>
+</div>
+<section id="llm-の働き" class="level1 page-columns page-full" data-number="1">
+<h1 data-number="1"><span class="header-section-number">1</span> LLM の働き</h1>
 <p>ここでは LLM を条件付き確率を表すものと考える．すなわち，過去の文脈を入力して次の語を予測する，という立場に立つ． LLM が何をしているのかを，三つの段に分けてまとめる． (1) N-gram の表を関数で近似する．文脈と次の語に当てる値を調整すると，関数が簡単になる． (2) 1 次元の値から多次元のベクトルへ．文脈と次の語を互いに双対な空間のベクトルで表し，内積で確率を書く．これが出力層である． (3) 文脈のベクトルの作り方．Transformer の一つの解釈と，その中の情報の流れ． その途中で，LLM が文書や語を置く潜在空間が現れる．この節の最後で，それが概念を写す空間であることを述べ，2 節の地図を作る動機につなげる． 地図の材料になるのは，この流れの途中で観測できる量である (観測点の表)．</p>
 <section id="目的は変わっていない-条件付き確率の推定" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="目的は変わっていない-条件付き確率の推定">目的は変わっていない: 条件付き確率の推定</h2>
@@ -2457,7 +2464,7 @@ p(y \mid x) = \frac{\exp(\varepsilon\, x\, y + \gamma\, y + \zeta\, y^2)}{\sum_{
 </figcaption>
 </figure>
 </div>
-<p>ここまでは行と列に 1 次元の数を当てて表を関数にした． LLM がしているのは，さらに一段進んで，行 (文脈) と列 (次の語) に同じ次元の <strong>ベクトル</strong> を当て，その内積を正規化して確率ベクトルに割り当てることである． <a href="#fig-ngram-biplot" class="quarto-xref">図 5</a> は，同じ作り物の表に 2 次元のベクトルを当てはめたものである． 語や語の並び (文脈) とその表現ベクトルを同一視し，語 <span class="math inline">\(y\)</span> を点 <span class="math inline">\(\boldsymbol{y}\)</span>，文脈 <span class="math inline">\(x\)</span> を矢印 <span class="math inline">\(\boldsymbol{x}\)</span> で描く．バイプロットのように役割の違う座標として読む． <span class="math inline">\(\langle \boldsymbol{x}, \boldsymbol{y} \rangle\)</span> は点を矢印の向きに射影した長さと矢印の長さの積で，矢印の向きにある語ほど確率が高い． <span class="math inline">\(p(y \mid x) = \mathrm{softmax}_y \langle \boldsymbol{x}, \boldsymbol{y} \rangle\)</span> は表の行をほぼ再現し，表に行の無い kids heat も，矢印 (heat の矢印 + kids のずれ) が決まれば内積で読める． 表の穴を滑らかな関数で埋めたのと同じく，これまでに無い組み合わせでも，文脈のベクトルと語のベクトルが定義できれば内積をそのまま計算すればよい． この表し方は，表をそのまま数値の表にしたのとは違う展開で，表の各行を空間の矢印に割り当てている． 点と矢印の座標には任意性があり，点を平行移動しても (行ごとの定数が変わるだけで) 確率は変わらず，<span class="math inline">\(\boldsymbol{y} \mapsto A \boldsymbol{y}\)</span>，<span class="math inline">\(\boldsymbol{x} \mapsto A^{-\mathsf{T}} \boldsymbol{x}\)</span> と変えても内積は変わらない．語ごとの項は，ベクトルに 1 次元を足せば内積に含められる． これを数千次元にしたものが LLM の出力層の softmax，すなわち多クラスのロジスティック回帰である． LLM では，文脈の矢印を語の並びから作るのが Transformer の層である． 動かして確かめられる版を demo/ngram-unfold.html に置いた (場面 10 で矢印をドラッグできる)．</p>
+<p>ここまでは行と列に 1 次元の数を当てて表を関数にした． LLM がしているのは，さらに一段進んで，行 (文脈) と列 (次の語) に同じ次元の <strong>ベクトル</strong> を当て，その内積を正規化して確率ベクトルに割り当てることである． <a href="#fig-ngram-biplot" class="quarto-xref">図 5</a> は，同じ作り物の表に 2 次元のベクトルを当てはめたものである． 語や語の並び (文脈) とその表現ベクトルを同一視し，語 <span class="math inline">\(y\)</span> を点 <span class="math inline">\(\boldsymbol{y}\)</span>，文脈 <span class="math inline">\(x\)</span> を矢印 <span class="math inline">\(\boldsymbol{x}\)</span> で描く．バイプロットのように役割の違う座標として読む． <span class="math inline">\(\langle \boldsymbol{x}, \boldsymbol{y} \rangle\)</span> は点を矢印の向きに射影した長さと矢印の長さの積で，矢印の向きにある語ほど確率が高い． <span class="math inline">\(p(y \mid x) = \mathrm{softmax}_y \langle \boldsymbol{x}, \boldsymbol{y} \rangle\)</span> は表の行をほぼ再現し，表に行の無い kids heat も，矢印 (heat の矢印 + kids のずれ) が決まれば内積で読める． 表の穴を滑らかな関数で埋めたのと同じく，これまでに無い組み合わせでも，文脈のベクトルと語のベクトルが定義できれば内積をそのまま計算すればよい． この表し方は，表をそのまま数値の表にしたのとは違う展開で，表の各行を空間の矢印に割り当てている． 点と矢印の座標には任意性があり，点を平行移動しても (行ごとの定数が変わるだけで) 確率は変わらず，<span class="math inline">\(\boldsymbol{y} \mapsto A \boldsymbol{y}\)</span>，<span class="math inline">\(\boldsymbol{x} \mapsto A^{-\mathsf{T}} \boldsymbol{x}\)</span> と変えても内積は変わらない．語ごとの項は，ベクトルに 1 次元を足せば内積に含められる． これを数千次元にしたものが LLM の出力層の softmax，すなわち多クラスのロジスティック回帰である． LLM では，文脈の矢印を語の並びから作るのが Transformer の層である． 動かして確かめられる版を <a href="https://noboru-murata.github.io/talks/llm-atlas-ext/demo/ngram-unfold.html?scene=10">デモ「N-gram の展開」</a> に置いた (場面 10 で矢印をドラッグできる)．</p>
 <div id="fig-ngram-biplot" class="quarto-float quarto-figure quarto-figure-center anchored page-columns page-full">
 <figure class="quarto-float quarto-float-fig figure page-columns page-full">
 <div aria-describedby="fig-ngram-biplot-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -2518,7 +2525,7 @@ p(y \mid x) = \frac{\exp(\langle \boldsymbol{x}, \boldsymbol{y} \rangle / T)}{\s
 </figcaption>
 </figure>
 </div>
-<p>動かして確かめられる版を demo/llm-anatomy.html に置いた (文脈ベクトルの向きを変えて確率を見る面と，層を進めて埋め込みが動く様子を見る面)．</p>
+<p>動かして確かめられる版を <a href="https://noboru-murata.github.io/talks/llm-atlas-ext/demo/llm-flow.html">デモ「LLM の働き」</a> に置いた (層を進めて埋め込みが動く様子と，文脈のベクトルの向きを変えて確率を見る場面がある)．</p>
 </section>
 <section id="文脈の要約は記憶のモデル-ma-と-ar" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="文脈の要約は記憶のモデル-ma-と-ar">文脈の要約は記憶のモデル: MA と AR</h2>
@@ -2535,7 +2542,7 @@ h_t = e_t + c\, e_{t-1} + c^2 e_{t-2} + \cdots = \sum_{k=0}^{\infty} c^{k} e_{t-
 e_t = \sum_{k=0}^{\infty} (-a)^{k} x_{t-k}, \qquad\text{すなわち}\qquad x_t = e_t - \sum_{k=1}^{\infty} (-a)^{k} x_{t-k}
 \end{equation}\]</span> となり，無限次の AR である． 同じ過程を AR でも MA でも書けるという意味で両者は等価だが，同じものを記述するのに要る次数 (パラメタの数) は大きく違う． 遅延 <span class="math inline">\(z^{-1}\)</span> の伝達関数で見れば，MA は多項式 <span class="math inline">\(1 + a z^{-1}\)</span>，AR は多項式の逆数 <span class="math inline">\(1/(1 - c z^{-1})\)</span> であり， 両者を合わせた ARMA <span id="eq-arma"><span class="math display">\[
 h_t = c\, h_{t-1} + e_t + a\, e_{t-1}, \qquad H(z) = \frac{1 + a z^{-1}}{1 - c z^{-1}}
-\tag{5}\]</span></span> は有理関数を 2 個の係数で表す． これを AR だけ，あるいは MA だけで書こうとすると，どちらも無限の次数が要る． 実際の時系列のモデルでも，低い次数の ARMA が AR や MA だけのモデルより少ない係数でよく当てはまることが多い (Box と Jenkins の方法 <span class="citation" data-cites="Box_Jenkins_1970_TimeSeriesAnalysis">(<a href="#ref-Box_Jenkins_1970_TimeSeriesAnalysis" role="doc-biblioref">Box &amp; Jenkins, 1970</a>)</span>)．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Box &amp; Jenkins (1970). Time series analysis: Forecasting and control. <em>Holden-Day</em>.</span></div></div>
+\tag{5}\]</span></span> は有理関数を 2 個の係数で表す． これを AR だけ，あるいは MA だけで書こうとすると，どちらも無限の次数が要る． 実際の時系列のモデルでも，低い次数の ARMA が AR や MA だけのモデルより少ない係数でよく当てはまることが多い (Box と Jenkins の方法 <span class="citation" data-cites="Box_Jenkins_1976_TimeSeriesAnalysis">(<a href="#ref-Box_Jenkins_1976_TimeSeriesAnalysis" role="doc-biblioref">Box &amp; Jenkins, 1976</a>)</span>)．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Box &amp; Jenkins (1976). Time series analysis : Forecasting and control. <em>Holden-Day</em>.</span></div></div>
 </section>
 <section id="時不変と時変-llm-の文脈の作り方の-22" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="時不変と時変-llm-の文脈の作り方の-22">時不変と時変: LLM の文脈の作り方の 2×2</h2>
@@ -2583,13 +2590,13 @@ h_t = c\, h_{t-1} + e_t + a\, e_{t-1}, \qquad H(z) = \frac{1 + a z^{-1}}{1 - c z
 </ul>
 <div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Bengio et al. (2003). A <span>Neural Probabilistic Language Model</span>. <em>Journal of Machine Learning Research</em>.</span><span class="cite-margin margin-aside">Hochreiter &amp; Schmidhuber (1997). Long <span>Short-Term Memory</span>. <em>Neural Computation</em>.</span><span class="cite-margin margin-aside">Vaswani et al. (2017). Attention is <span>All</span> you <span>Need</span>. <em>Advances in <span>Neural Information Processing Systems</span></em>.</span><span class="cite-margin margin-aside">Gu et al. (2022). Efficiently modeling long sequences with structured state spaces. <em>The tenth international conference on learning representations, <span>ICLR</span> 2022, virtual event, april 25-29, 2022</em>.</span><span class="cite-margin margin-aside">Gu &amp; Dao (2023). Mamba: <span>Linear-Time Sequence Modeling</span> with <span>Selective State Spaces</span>.</span></div><p>どの型でも，非線形の操作 (<span class="math inline">\(g\)</span>，語ごとの MLP，正規化，ゲート) がいろいろな所に入るので，この分類は線形の時系列のモデルとの大まかな対応である． それでも，文脈をどう覚えるかという観点では，Transformer は「過去の入力をすべて並べて，内容で決まる重みで平均する」時変の MA であり，それを層として何十回も重ねたものと見なせる．</p>
 <p>用語に注意しておく．Transformer の LLM は普通「自己回帰型の言語モデル」と呼ばれるが，これは出力した語を入力に戻して次の語を出すことを指し， ここでの AR (内部の状態の再帰) とは別の意味である．LLM 全体で見れば，内部の文脈の要約が MA (注意) で，出力の語の帰還が AR になっており， すでに一種の ARMA (非線形の ARX) とも言える．</p>
-<div class="page-columns page-full"><p><strong>時変でも等価性は成り立つ．</strong> softmax を外した線形注意 (時変の MA) は，行列の状態を持つ RNN (時変の AR) として書ける <span class="citation" data-cites="Katharopoulos_etal_2020_TransformersAreRNNs">(<a href="#ref-Katharopoulos_etal_2020_TransformersAreRNNs" role="doc-biblioref">Katharopoulos et al., 2020</a>)</span>． さらに状態空間の双対性 <span class="citation" data-cites="Dao_Gu_2024_TransformersAreSSMs">(<a href="#ref-Dao_Gu_2024_TransformersAreSSMs" role="doc-biblioref">Dao &amp; Gu, 2024</a>)</span> によれば，係数がスカラーの時変の AR と，ある種のマスク付きの注意は，同じ半分離行列の 2 つの書き方である． このとき ARMA の次数にあたるのは状態の次元 (半分離行列の階数) であり，「等価だが必要な次数が違う」という線形の時系列の結論は，時変の場合にもこの形で生きている． 一方，softmax の注意は有限の状態の AR には書き直せず，次数が窓の長さとともに伸びる MA である．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Katharopoulos et al. (2020). Transformers are <span>RNNs</span>: Fast autoregressive transformers with linear attention. <em>Proceedings of the 37th international conference on machine learning (ICML)</em>.</span><span class="cite-margin margin-aside">Dao &amp; Gu (2024). Transformers are <span>SSMs</span>: <span>Generalized Models</span> and <span>Efficient Algorithms Through Structured State Space Duality</span>.</span></div></div>
+<div class="page-columns page-full"><p><strong>時変でも等価性は成り立つ．</strong> softmax を外した線形注意 (時変の MA) は，行列の状態を持つ RNN (時変の AR) として書ける <span class="citation" data-cites="Katharopoulos_etal_2020_TransformersAreRNNs">(<a href="#ref-Katharopoulos_etal_2020_TransformersAreRNNs" role="doc-biblioref">Katharopoulos et al., 2020</a>)</span>． さらに状態空間の双対性 <span class="citation" data-cites="Dao_Gu_2024_TransformersAreSSMs">(<a href="#ref-Dao_Gu_2024_TransformersAreSSMs" role="doc-biblioref">Dao &amp; Gu, 2024</a>)</span> によれば，係数がスカラーの時変の AR と，ある種のマスク付きの注意は，同じ半分離行列の 2 つの書き方である． このとき ARMA の次数にあたるのは状態の次元 (半分離行列の階数) であり，「等価だが必要な次数が違う」という線形の時系列の結論は，時変の場合にもこの形で生きている． 一方，softmax の注意は有限の状態の AR には書き直せず，次数が窓の長さとともに伸びる MA である．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Katharopoulos et al. (2020). Transformers are <span>RNNs</span>: <span>Fast Autoregressive Transformers</span> with <span>Linear Attention</span>. <em>Proceedings of the 37th <span>International Conference</span> on <span>Machine Learning</span></em>.</span><span class="cite-margin margin-aside">Dao &amp; Gu (2024). Transformers are <span>SSMs</span>: <span>Generalized Models</span> and <span>Efficient Algorithms Through Structured State Space Duality</span>.</span></div></div>
 </section>
 <section id="これから-ar-と-ma-の混成" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="これから-ar-と-ma-の混成">これから: AR と MA の混成</h2>
-<div class="page-columns page-full"><p>時系列では，AR だけ・MA だけで書くと次数が無限になる過程も，ARMA なら少ない係数で書けた． 文脈の要約でも，MA (注意) と AR (状態) を混ぜれば，少ない計算と記憶で長い文脈を扱えると期待できる． 両者の得手不得手は補い合う形をしている． 注意は窓の中のトークンをそのまま参照できるので，文脈のコピーや連想による想起に強いが，計算と記憶は文脈の長さとともに増える． 固定の大きさの状態に要約する再帰型は，長い文脈を安く扱えるが細部を失い，コピーのような課題では状態の大きさが限界を決めるという報告がある <span class="citation" data-cites="Jelassi_etal_2024_RepeatMeTransformers">(<a href="#ref-Jelassi_etal_2024_RepeatMeTransformers" role="doc-biblioref"><span class="nocase">Jelassi et al.</span>, 2024</a>)</span>．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Jelassi &amp; others (2024). Repeat after me: Transformers are better than state space models at copying.</span></div></div>
-<div class="page-columns page-full"><p>実際，注意と状態空間 (あるいは線形の再帰) を混ぜた構造はすでに多く試されている． 注意と Mamba の層を交互に重ねるもの (Jamba <span class="citation" data-cites="Lieber_etal_2025_JambaHybridTransformerMamba">(<a href="#ref-Lieber_etal_2025_JambaHybridTransformerMamba" role="doc-biblioref"><span class="nocase">Lieber et al.</span>, 2025</a>)</span>，Samba <span class="citation" data-cites="Ren_etal_2025_SambaSimpleHybrid">(<a href="#ref-Ren_etal_2025_SambaSimpleHybrid" role="doc-biblioref"><span class="nocase">Ren et al.</span>, 2025</a>)</span>)，局所の注意とゲート付きの線形の再帰を組み合わせるもの (Griffin <span class="citation" data-cites="De_etal_2024_GriffinMixingGated">(<a href="#ref-De_etal_2024_GriffinMixingGated" role="doc-biblioref"><span class="nocase">De et al.</span>, 2024</a>)</span>)，同じ層の中で注意のヘッドと状態空間のヘッドを並べるもの (Hymba <span class="citation" data-cites="Dong_etal_2024_HymbaHybridheadArchitecture">(<a href="#ref-Dong_etal_2024_HymbaHybridheadArchitecture" role="doc-biblioref"><span class="nocase">Dong et al.</span>, 2024</a>)</span>) などである． しかし，どこで混ぜるか (層の間に挟むか層の中で並べるか)，どの割合で混ぜるか，どの部分を時変にするか，非線形の操作をどこに置くか，については，性能と効率の両面で決定的な答えはまだ出ていないように思われる． ARMA の次数の選び方 (情報量規準など) に相当する原理が，非線形で時変の文脈の要約にもあるかどうかは，開かれた問いである． なお，混成の構造では注意の層は少なくてよいという報告が多い (Jamba は 8 層に 1 層を注意にする)．AR を主にして低い次数の MA で補う，という ARMA の直感と合っている．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Lieber &amp; others (2025). Jamba: Hybrid <span>Transformer-Mamba</span> language models. <em>International conference on learning representations (ICLR)</em>.</span><span class="cite-margin margin-aside">Ren &amp; others (2025). Samba: Simple hybrid state space models for efficient unlimited context language modeling. <em>International conference on learning representations (ICLR)</em>.</span><span class="cite-margin margin-aside">De &amp; others (2024). Griffin: Mixing gated linear recurrences with local attention for efficient language models.</span><span class="cite-margin margin-aside">Dong &amp; others (2024). Hymba: A hybrid-head architecture for small language models.</span></div></div>
-<div class="page-columns page-full"><p>情報幾何の側からも手がかりがある．線形系 (伝達関数) の族には Fisher 計量と双対な接続が入り <span class="citation" data-cites="Amari_1987_DifferentialGeometryParametric Amari_Nagaoka_2000_MethodsInformationGeometry">(<a href="#ref-Amari_1987_DifferentialGeometryParametric" role="doc-biblioref">Amari, 1987</a>; <a href="#ref-Amari_Nagaoka_2000_MethodsInformationGeometry" role="doc-biblioref">Amari &amp; Nagaoka, 2000</a>)</span>， MA の族と AR の族は互いに双対な座標でそれぞれ平坦な部分多様体になる <span class="citation" data-cites="Xu_1991_DifferentialGeometricalStructures">(<a href="#ref-Xu_1991_DifferentialGeometricalStructures" role="doc-biblioref">Xu, 1991</a>)</span>．逆の系 (スペクトルの逆数) をとると両者は入れ替わる． 「数学的には等価だが記述が違う」ことの幾何的な表れであり，混成の構造を考える一つの足場になるかもしれない．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Amari (1987). Differential geometry of a parametric family of invertible linear systems—<span>Riemannian</span> metric, dual affine connections, and divergence. <em>Mathematical Systems Theory</em>.<br>
+<div class="page-columns page-full"><p>時系列では，AR だけ・MA だけで書くと次数が無限になる過程も，ARMA なら少ない係数で書けた． 文脈の要約でも，MA (注意) と AR (状態) を混ぜれば，少ない計算と記憶で長い文脈を扱えると期待できる． 両者の得手不得手は補い合う形をしている． 注意は窓の中のトークンをそのまま参照できるので，文脈のコピーや連想による想起に強いが，計算と記憶は文脈の長さとともに増える． 固定の大きさの状態に要約する再帰型は，長い文脈を安く扱えるが細部を失い，コピーのような課題では状態の大きさが限界を決めるという報告がある <span class="citation" data-cites="Jelassi_etal_2024_RepeatMeTransformers">(<a href="#ref-Jelassi_etal_2024_RepeatMeTransformers" role="doc-biblioref">Jelassi et al., 2024</a>)</span>．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Jelassi et al. (2024). Repeat <span>After Me</span>: <span>Transformers</span> are <span>Better</span> than <span>State Space Models</span> at <span>Copying</span>. <em>Proceedings of the 41st <span>International Conference</span> on <span>Machine Learning</span></em>.</span></div></div>
+<div class="page-columns page-full"><p>実際，注意と状態空間 (あるいは線形の再帰) を混ぜた構造はすでに多く試されている． 注意と Mamba の層を交互に重ねるもの (Jamba <span class="citation" data-cites="Lenz_etal_2025_JambaHybridTransformerMamba">(<a href="#ref-Lenz_etal_2025_JambaHybridTransformerMamba" role="doc-biblioref"><span class="nocase">Lenz et al.</span>, 2025</a>)</span>，Samba <span class="citation" data-cites="Ren_etal_2025_SambaSimpleHybrid">(<a href="#ref-Ren_etal_2025_SambaSimpleHybrid" role="doc-biblioref">Ren et al., 2025</a>)</span>)，局所の注意とゲート付きの線形の再帰を組み合わせるもの (Griffin <span class="citation" data-cites="De_etal_2024_GriffinMixingGated">(<a href="#ref-De_etal_2024_GriffinMixingGated" role="doc-biblioref">De et al., 2024</a>)</span>)，同じ層の中で注意のヘッドと状態空間のヘッドを並べるもの (Hymba <span class="citation" data-cites="Dong_etal_2025_HymbaHybridheadArchitecture">(<a href="#ref-Dong_etal_2025_HymbaHybridheadArchitecture" role="doc-biblioref">Dong et al., 2025</a>)</span>) などである． しかし，どこで混ぜるか (層の間に挟むか層の中で並べるか)，どの割合で混ぜるか，どの部分を時変にするか，非線形の操作をどこに置くか，については，性能と効率の両面で決定的な答えはまだ出ていないように思われる． ARMA の次数の選び方 (情報量規準など) に相当する原理が，非線形で時変の文脈の要約にもあるかどうかは，開かれた問いである． なお，混成の構造では注意の層は少なくてよいという報告が多い (Jamba は 8 層に 1 層を注意にする)．AR を主にして低い次数の MA で補う，という ARMA の直感と合っている．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Lenz et al. (2025). Jamba: <span>Hybrid Transformer-Mamba Language Models</span>. <em>International Conference on Learning Representations</em>.</span><span class="cite-margin margin-aside">Ren et al. (2025). Samba: <span>Simple Hybrid State Space Models</span> for <span>Efficient Unlimited Context Language Modeling</span>. <em>International Conference on Learning Representations</em>.</span><span class="cite-margin margin-aside">De et al. (2024). Griffin: <span>Mixing Gated Linear Recurrences</span> with <span>Local Attention</span> for <span>Efficient Language Models</span>.</span><span class="cite-margin margin-aside">Dong et al. (2025). Hymba: <span>A Hybrid</span>-head <span>Architecture</span> for <span>Small Language Models</span>. <em>International Conference on Learning Representations</em>.</span></div></div>
+<div class="page-columns page-full"><p>情報幾何の側からも手がかりがある．線形系 (伝達関数) の族には Fisher 計量と双対な接続が入り <span class="citation" data-cites="Amari_1987_DifferentialGeometryParametric Amari_Nagaoka_2000_MethodsInformationGeometry">(<a href="#ref-Amari_1987_DifferentialGeometryParametric" role="doc-biblioref">Amari, 1987</a>; <a href="#ref-Amari_Nagaoka_2000_MethodsInformationGeometry" role="doc-biblioref">Amari &amp; Nagaoka, 2000</a>)</span>， MA の族と AR の族は互いに双対な座標でそれぞれ平坦な部分多様体になる <span class="citation" data-cites="Xu_1991_DifferentialGeometricalStructures">(<a href="#ref-Xu_1991_DifferentialGeometricalStructures" role="doc-biblioref">Xu, 1991</a>)</span>．逆の系 (スペクトルの逆数) をとると両者は入れ替わる． 「数学的には等価だが記述が違う」ことの幾何的な表れであり，混成の構造を考える一つの足場になるかもしれない．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Amari (1987). Differential geometry of a parametric family of invertible linear systems—<span>Riemannian</span> metric, dual affine connections, and divergence. <em>Mathematical systems theory</em>.<br>
 Amari &amp; Nagaoka (2000). Methods of <span>Information Geometry</span>. <em>American Mathematical Society</em>.</span><span class="cite-margin margin-aside">Xu (1991). Differential geometrical structures related to forecasting error variance ratios. <em>Annals of the Institute of Statistical Mathematics</em>.</span></div></div>
 </section>
 <section id="点群の変換器としての-transformer" class="level2 page-columns page-full">
@@ -2605,10 +2612,8 @@ w_{ij} = \frac{\exp(c\, \boldsymbol{q}_i \cdot \boldsymbol{k}_j)}{\sum_{j&#39;} 
 </section>
 <section id="層ごとの役割" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="層ごとの役割">層ごとの役割</h2>
-<div class="page-columns page-full"><p>内部で何が起きているかを追う方法として，Attention の重みの可視化 (重みだけでは説明にならないという指摘がある <span class="citation" data-cites="Jain_Wallace_2019_AttentionNotExplanation Kobayashi_etal_2020_AttentionNotOnly">(<a href="#ref-Jain_Wallace_2019_AttentionNotExplanation" role="doc-biblioref">Jain &amp; Wallace, 2019</a>; <a href="#ref-Kobayashi_etal_2020_AttentionNotOnly" role="doc-biblioref">Kobayashi et al., 2020</a>)</span>)， Integrated Gradients <span class="citation" data-cites="Sundararajan_etal_2017_AxiomaticAttributionDeep">(<a href="#ref-Sundararajan_etal_2017_AxiomaticAttributionDeep" role="doc-biblioref">Sundararajan et al., 2017</a>)</span> や Layer-wise Relevance Propagation <span class="citation" data-cites="Bach_etal_2015_PixelWiseExplanationsNonLinear Montavon_etal_2019_LayerWiseRelevancePropagation">(<a href="#ref-Bach_etal_2015_PixelWiseExplanationsNonLinear" role="doc-biblioref">Bach et al., 2015</a>; <a href="#ref-Montavon_etal_2019_LayerWiseRelevancePropagation" role="doc-biblioref">Montavon et al., 2019</a>)</span> による寄与の分解， AttnLRP <span class="citation" data-cites="Achtibat_etal_2024_AttnLRPAttentionAwareLayerWise">(<a href="#ref-Achtibat_etal_2024_AttnLRPAttentionAwareLayerWise" role="doc-biblioref">Achtibat et al., 2024</a>)</span>，Circuit Tracing <span class="citation" data-cites="Ameisen_etal__CircuitTracingRevealing">(<a href="#ref-Ameisen_etal__CircuitTracingRevealing" role="doc-biblioref">Ameisen et al., n.d.</a>)</span> などがある． IG と LRP を組み合わせて BERT <span class="citation" data-cites="Devlin_etal_2019_BERTPretrainingDeep">(<a href="#ref-Devlin_etal_2019_BERTPretrainingDeep" role="doc-biblioref">Devlin et al., 2019</a>)</span> の寄与の経路を層・トークン・ヘッドの方向に描くと， 入力に近い層では近傍のトークンの局所的な結合が，中間の層では意味的・構文的に結びつく離れたトークンの結合が， 上の層では文全体を横断する統合が目立つ <span class="citation" data-cites="村田_鈴木_2025_TransformerにおけるAttention">(<a href="#ref-村田_鈴木_2025_TransformerにおけるAttention" role="doc-biblioref">村田 &amp; 鈴木, 2025</a>)</span>． 鈴木・日野・村田 <span class="citation" data-cites="Suzuki_etal_2026_LIGLayerwiseIntegrated">(<a href="#ref-Suzuki_etal_2026_LIGLayerwiseIntegrated" role="doc-biblioref">Suzuki et al., 2026</a>)</span> は，各層を，トークンの表現とヘッドごとの注意の出力を節点とする動的なグラフとみて， 注意と MLP の境界ごとに集合から集合への写像に IG を当て (IG の完全性を LRP の保存則の代わりに使い)，層の中の寄与を合成した (LIG)． BERT-base で層ごとのトークンからトークンへの寄与を描くと，入力に近い層では自分と近傍，層 4 前後では意味で結びつく離れたトークン，層 9〜11 では文全体へと寄与が広がる． 深い層ほど対象のトークンごとに経路が分かれ，最終的な表現はトークンごとに異なる「処理の通り道」を持ちうる．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Jain &amp; Wallace (2019). Attention is not <span>Explanation</span>. <em>Proceedings of the 2019 <span>Conference</span> of the <span>North American Chapter</span> of the <span>Association</span> for <span>Computational Linguistics</span>: <span>Human Language Technologies</span>, <span>Volume</span> 1 (<span>Long</span> and <span>Short Papers</span>)</em>.<br>
-Kobayashi et al. (2020). Attention is <span>Not Only</span> a <span>Weight</span>: <span>Analyzing Transformers</span> with <span>Vector Norms</span>. <em>Proceedings of the 2020 <span>Conference</span> on <span>Empirical Methods</span> in <span>Natural Language Processing</span> (<span>EMNLP</span>)</em>.</span><span class="cite-margin margin-aside">Sundararajan et al. (2017). Axiomatic <span>Attribution</span> for <span>Deep Networks</span>. <em>Proceedings of the 34th <span>International Conference</span> on <span>Machine Learning</span></em>.</span><span class="cite-margin margin-aside">Bach et al. (2015). On <span>Pixel-Wise Explanations</span> for <span>Non-Linear Classifier Decisions</span> by <span>Layer-Wise Relevance Propagation</span>. <em>PLOS ONE</em>.<br>
-Montavon et al. (2019). Layer-<span>Wise Relevance Propagation</span>: <span>An Overview</span>. <em>Explainable <span>AI</span>: <span>Interpreting</span>, <span>Explaining</span> and <span>Visualizing Deep Learning</span></em>.</span><span class="cite-margin margin-aside">Achtibat et al. (2024). <span>AttnLRP</span>: <span>Attention-Aware Layer-Wise Relevance Propagation</span> for <span>Transformers</span>. <em>Proceedings of the 41st <span>International Conference</span> on <span>Machine Learning</span></em>.</span><span class="cite-margin margin-aside">Ameisen et al. (n.d.). Circuit <span>Tracing</span>: <span>Revealing Computational Graphs</span> in <span>Language Models</span>. <em>Transformer Circuits</em>.</span><span class="cite-margin margin-aside">Devlin et al. (2019). <span>BERT</span>: <span>Pre</span>-training of <span>Deep Bidirectional Transformers</span> for <span>Language Understanding</span>. <em>Proceedings of the 2019 <span>Conference</span> of the <span>North American Chapter</span> of the <span>Association</span> for <span>Computational Linguistics</span>: <span>Human Language Technologies</span>, <span>Volume</span> 1 (<span>Long</span> and <span>Short Papers</span>)</em>.</span><span class="cite-margin margin-aside">村田・鈴木 (2025). Transformer における <span>Attention</span> 機構の仕組み. <em>数理解析研究所講究録</em>.</span><span class="cite-margin margin-aside">Suzuki et al. (2026). <span>LIG</span>: Layer-wise integrated gradients for within-layer flow analysis in transformers. <em>International conference on neural information processing (ICONIP 2026)</em>.</span></div></div>
-<p>この「近くから全体へ」という広がりを 2 次元の作り物で描いたのが <a href="#fig-llm-context" class="quarto-xref">図 10</a> である． 注意の重みを <span class="math inline">\(w_{ij} \propto \exp(\beta\, \boldsymbol{x}_i \cdot \boldsymbol{x}_j - (i-j)^2 / 2s^2)\)</span> (前の語だけ) とし，系列の上の幅 <span class="math inline">\(s\)</span> を層とともに広げ，内容の重み <span class="math inline">\(\beta\)</span> を強めた． 浅い層では隣の語だけから集めるので，周り (to the bank) が同じ二つの文の bank は同じように動く． 中ほどでは数語の範囲から，深い層では文全体のうち内容の近い語 (boat，river や money，account) から集めるようになり，二つの bank は分かれて，それぞれの文脈の側へ移る． 文脈の表現は，系列の近傍どうしの相互作用から始めて，層を重ねて文全体の相互作用で獲得される． demo/llm-flow.html の「相互作用の広がり」の場面で，層を動かして確かめられる．</p>
+<div class="page-columns page-full"><p>入力の寄与を分解する二つの方法，Integrated Gradients (IG) <span class="citation" data-cites="Sundararajan_etal_2017_AxiomaticAttributionDeep">(<a href="#ref-Sundararajan_etal_2017_AxiomaticAttributionDeep" role="doc-biblioref">Sundararajan et al., 2017</a>)</span> と Layer-wise Relevance Propagation (LRP) <span class="citation" data-cites="Bach_etal_2015_PixelWiseExplanationsNonLinear">(<a href="#ref-Bach_etal_2015_PixelWiseExplanationsNonLinear" role="doc-biblioref">Bach et al., 2015</a>)</span> を組み合わせて，BERT <span class="citation" data-cites="Devlin_etal_2019_BERTPretrainingDeep">(<a href="#ref-Devlin_etal_2019_BERTPretrainingDeep" role="doc-biblioref">Devlin et al., 2019</a>)</span> の寄与の経路を層・トークン・ヘッドの方向に描くと， 入力に近い層では近傍のトークンの局所的な結合が，中間の層では意味的・構文的に結びつく離れたトークンの結合が， 上の層では文全体を横断する統合が目立つ <span class="citation" data-cites="村田_鈴木_2025_TransformerにおけるAttention">(<a href="#ref-村田_鈴木_2025_TransformerにおけるAttention" role="doc-biblioref">村田 &amp; 鈴木, 2025</a>)</span>． 鈴木・日野・村田 <span class="citation" data-cites="Suzuki_etal_2027_LIGLayerWiseIntegrated">(<a href="#ref-Suzuki_etal_2027_LIGLayerWiseIntegrated" role="doc-biblioref">Suzuki et al., 2027</a>)</span> は，各層を，トークンの表現とヘッドごとの注意の出力を節点とする動的なグラフとみて， 注意と MLP の境界ごとに集合から集合への写像に IG を当て (IG の完全性を LRP の保存則の代わりに使い)，層の中の寄与を合成した (LIG)． BERT-base で層ごとのトークンからトークンへの寄与を描くと，入力に近い層では自分と近傍，層 4 前後では意味で結びつく離れたトークン，層 9〜11 では文全体へと寄与が広がる． 深い層ほど対象のトークンごとに経路が分かれ，最終的な表現はトークンごとに異なる「処理の通り道」を持ちうる．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Sundararajan et al. (2017). Axiomatic <span>Attribution</span> for <span>Deep Networks</span>. <em>Proceedings of the 34th <span>International Conference</span> on <span>Machine Learning</span></em>.</span><span class="cite-margin margin-aside">Bach et al. (2015). On <span>Pixel-Wise Explanations</span> for <span>Non-Linear Classifier Decisions</span> by <span>Layer-Wise Relevance Propagation</span>. <em>PLOS ONE</em>.</span><span class="cite-margin margin-aside">Devlin et al. (2019). <span>BERT</span>: <span>Pre</span>-training of <span>Deep Bidirectional Transformers</span> for <span>Language Understanding</span>. <em>Proceedings of the 2019 <span>Conference</span> of the <span>North American Chapter</span> of the <span>Association</span> for <span>Computational Linguistics</span>: <span>Human Language Technologies</span>, <span>Volume</span> 1 (<span>Long</span> and <span>Short Papers</span>)</em>.</span><span class="cite-margin margin-aside">村田・鈴木 (2025). Transformer における <span>Attention</span> 機構の仕組み. <em>数理解析研究所講究録</em>.</span><span class="cite-margin margin-aside">Suzuki et al. (2027). <span>LIG</span>: <span>Layer-Wise Integrated Gradients</span> for <span>Within-Layer Flow Analysis</span> in <span>Transformers</span>. <em>Neural <span>Information Processing</span></em>.</span></div></div>
+<p>この「近くから全体へ」という広がりを 2 次元の作り物で描いたのが <a href="#fig-llm-context" class="quarto-xref">図 10</a> である． 注意の重みを <span class="math inline">\(w_{ij} \propto \exp(\beta\, \boldsymbol{x}_i \cdot \boldsymbol{x}_j - (i-j)^2 / 2s^2)\)</span> (前の語だけ) とし，系列の上の幅 <span class="math inline">\(s\)</span> を層とともに広げ，内容の重み <span class="math inline">\(\beta\)</span> を強めた． 浅い層では隣の語だけから集めるので，周り (to the bank) が同じ二つの文の bank は同じように動く． 中ほどでは数語の範囲から，深い層では文全体のうち内容の近い語 (boat，river や money，account) から集めるようになり，二つの bank は分かれて，それぞれの文脈の側へ移る． 文脈の表現は，系列の近傍どうしの相互作用から始めて，層を重ねて文全体の相互作用で獲得される． <a href="https://noboru-murata.github.io/talks/llm-atlas-ext/demo/llm-flow.html?scene=4">デモ「LLM の働き」</a> の「相互作用の広がり」の場面で，層を動かして確かめられる．</p>
 <div id="fig-llm-context" class="quarto-float quarto-figure quarto-figure-center anchored page-columns page-full">
 <figure class="quarto-float quarto-float-fig figure page-columns page-full">
 <div aria-describedby="fig-llm-context-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -2619,13 +2624,15 @@ Montavon et al. (2019). Layer-<span>Wise Relevance Propagation</span>: <span>An 
 </figcaption>
 </figure>
 </div>
+<div class="page-columns page-full"><p>内部で何が起きているかを追う方法はほかにもある． Attention の重みの可視化 (重みだけでは説明にならないという指摘がある <span class="citation" data-cites="Jain_Wallace_2019_AttentionNotExplanation Kobayashi_etal_2020_AttentionNotOnly">(<a href="#ref-Jain_Wallace_2019_AttentionNotExplanation" role="doc-biblioref">Jain &amp; Wallace, 2019</a>; <a href="#ref-Kobayashi_etal_2020_AttentionNotOnly" role="doc-biblioref">Kobayashi et al., 2020</a>)</span>)， LRP の系統 <span class="citation" data-cites="Montavon_etal_2019_LayerWiseRelevancePropagation">(<a href="#ref-Montavon_etal_2019_LayerWiseRelevancePropagation" role="doc-biblioref">Montavon et al., 2019</a>)</span> を Transformer に広げた AttnLRP <span class="citation" data-cites="Achtibat_etal_2024_AttnLRPAttentionAwareLayerWise">(<a href="#ref-Achtibat_etal_2024_AttnLRPAttentionAwareLayerWise" role="doc-biblioref">Achtibat et al., 2024</a>)</span>，Circuit Tracing <span class="citation" data-cites="Ameisen_etal__CircuitTracingRevealing">(<a href="#ref-Ameisen_etal__CircuitTracingRevealing" role="doc-biblioref">Ameisen et al., n.d.</a>)</span> などである．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Jain &amp; Wallace (2019). Attention is not <span>Explanation</span>. <em>Proceedings of the 2019 <span>Conference</span> of the <span>North American Chapter</span> of the <span>Association</span> for <span>Computational Linguistics</span>: <span>Human Language Technologies</span>, <span>Volume</span> 1 (<span>Long</span> and <span>Short Papers</span>)</em>.<br>
+Kobayashi et al. (2020). Attention is <span>Not Only</span> a <span>Weight</span>: <span>Analyzing Transformers</span> with <span>Vector Norms</span>. <em>Proceedings of the 2020 <span>Conference</span> on <span>Empirical Methods</span> in <span>Natural Language Processing</span> (<span>EMNLP</span>)</em>.</span><span class="cite-margin margin-aside">Montavon et al. (2019). Layer-<span>Wise Relevance Propagation</span>: <span>An Overview</span>. <em>Explainable <span>AI</span>: <span>Interpreting</span>, <span>Explaining</span> and <span>Visualizing Deep Learning</span></em>.</span><span class="cite-margin margin-aside">Achtibat et al. (2024). <span>AttnLRP</span>: <span>Attention-Aware Layer-Wise Relevance Propagation</span> for <span>Transformers</span>. <em>Proceedings of the 41st <span>International Conference</span> on <span>Machine Learning</span></em>.</span><span class="cite-margin margin-aside">Ameisen et al. (n.d.). Circuit <span>Tracing</span>: <span>Revealing Computational Graphs</span> in <span>Language Models</span>. <em>Transformer Circuits</em>.</span></div></div>
 </section>
 <section id="集約の構造と期待値パラメタ" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="集約の構造と期待値パラメタ">集約の構造と期待値パラメタ</h2>
 <div class="page-columns page-full"><p>CNN，Transformer，ViT といった基盤モデルは，情報の流れを共通の形に書ける <span class="citation" data-cites="村田_赤塚_2025_基盤モデルの作る潜在空間の性質">(<a href="#ref-村田_赤塚_2025_基盤モデルの作る潜在空間の性質" role="doc-biblioref">村田 &amp; 赤塚, 2025</a>)</span>． <span class="math display">\[\begin{align}
 x &amp;\mapsto T(x) = \{t_{\lambda&#39;}(x)\} \mapsto Z(x) = \{z_\lambda(x),\ \lambda \in \Lambda\} \\
 &amp;\mapsto \eta(x) = \sum_{\lambda \in \Lambda} w_\lambda z_\lambda(x), \qquad w_\lambda \ge 0,\ \sum_\lambda w_\lambda = 1.
-\end{align}\]</span> CNN の大域平均プーリングは一様な重み，Transformer の Attention は文脈で変わる重みである． <span class="math inline">\(\eta(x)\)</span> は重み付きの標本 <span class="math inline">\(\{(z_\lambda(x), w_\lambda)\}\)</span> の平均であり， 指数型分布族 <span class="math inline">\(p(z;\theta) = \exp(c(z) + \theta \cdot z - \psi(\theta))\)</span> の期待値パラメタとみなせる． つまり入力 <span class="math inline">\(x\)</span> は分布族の 1 点に写り，その近くの幾何 (Fisher 計量，接続，曲率) を標本の統計量で推定できる (4 節)．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">村田・赤塚 (2025). 基盤モデルの作る潜在空間の性質. <em>数理解析研究所講究録</em>.</span></div></div>
+\end{align}\]</span> CNN の大域平均プーリングは一様な重み，Transformer の Attention は文脈で変わる重みである． <span class="math inline">\(\eta(x)\)</span> は重み付きの標本 <span class="math inline">\(\{(z_\lambda(x), w_\lambda)\}\)</span> の平均であり， 指数型分布族 <span class="math inline">\(p(z;\theta) = \exp(c(z) + \theta \cdot z - \psi(\theta))\)</span> の期待値パラメタとみなせる． つまり入力 <span class="math inline">\(x\)</span> は分布族の 1 点に写り，文書どうしの近さを確率分布の間の距離として測れる (4 節)．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">村田・赤塚 (2025). 基盤モデルの作る潜在空間の性質. <em>数理解析研究所講究録</em>.</span></div></div>
 </section>
 <section id="地図の材料になる観測点" class="level2">
 <h2 class="anchored" data-anchor-id="地図の材料になる観測点">地図の材料になる観測点</h2>
@@ -2692,8 +2699,8 @@ x &amp;\mapsto T(x) = \{t_{\lambda&#39;}(x)\} \mapsto Z(x) = \{z_\lambda(x),\ \l
 <p>ただし，この地図の座標系はモデルごとに違う． 次元はモデルによって数百から数千と異なり，回転や単調な伸縮をしても同じ確率を出しうる (表から座標と滑らかな関数への議論)． 学習のデータ，構造，大きさ，調整の仕方が違えば，同じ文書の集合でも点の雲の形 (どの文書とどの文書を近いとみるか) が変わり，その結果として確率も変わる． LLM どうしの違いは，この概念の空間の違いとして捉えられる． 次の節では，それを比べるために LLM を並べる地図を作る，という動機を述べる．</p>
 </section>
 </section>
-<section id="なぜ地図を作るか" class="level1 page-columns page-full">
-<h1>なぜ地図を作るか</h1>
+<section id="なぜ地図を作るか" class="level1 page-columns page-full" data-number="2">
+<h1 data-number="2"><span class="header-section-number">2</span> なぜ地図を作るか</h1>
 <section id="出発点-モデルごとに違う概念の空間" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="出発点-モデルごとに違う概念の空間">出発点: モデルごとに違う概念の空間</h2>
 <p>大規模言語モデル (LLM) は，公開されているものだけでも数十万を数える． 基盤のモデルから指示に従うように調整したもの，対話向けのもの，コードに強いもの，複数のモデルを混ぜたもの，と系譜は枝分かれを続けており， どのモデルがどのモデルに似ているのかを一望する手段が欲しくなる．</p>
@@ -2746,11 +2753,11 @@ x &amp;\mapsto T(x) = \{t_{\lambda&#39;}(x)\} \mapsto Z(x) = \{z_\lambda(x),\ \l
 </section>
 <section id="この文書の流れ" class="level2">
 <h2 class="anchored" data-anchor-id="この文書の流れ">この文書の流れ</h2>
-<p>1 節で LLM の働きを，表を関数で近似する，1 次元から多次元の内積へ，文脈のベクトルの作り方，の三つの段でまとめ，LLM の潜在空間が概念を写す空間であることを見た． この節では，その概念の空間がモデルごとに違うことから，LLM を並べる地図を作る動機を述べた． 3 節で地図を作る方法を，次元縮約 (対象にベクトルを与えて縮める道) と多次元尺度構成法 (対象の間の距離から配置する道) に分けて整理する． 4 節で，1 節の観測点ごとに LLM の特性量と距離を定義し，3 節のどちらの道に乗るかを対応させる． 5 節は実験の計画で，作例は計算をしてから書く． 地図は手元の CSV を読んで表示するビューアで眺められるようにした (5 節)．</p>
+<p>1 節で LLM の働きを，表を関数で近似する，1 次元から多次元の内積へ，文脈のベクトルの作り方，の三つの段でまとめ，LLM の潜在空間が概念を写す空間であることを見た． この節では，その概念の空間がモデルごとに違うことから，LLM を並べる地図を作る動機を述べた． 3 節で地図を作る方法を，次元縮約 (対象にベクトルを与えて縮める道) と多次元尺度構成法 (対象の間の距離から配置する道) に分けて整理する． 4 節で，1 節の観測点ごとに LLM の特性量と距離を定義し，3 節のどちらの道に乗るかを対応させる． 5 節で，100 個のモデルで比べた結果に触れ，この先の計画を述べる．</p>
 </section>
 </section>
-<section id="地図を作る方法" class="level1 page-columns page-full">
-<h1>地図を作る方法</h1>
+<section id="地図を作る方法" class="level1 page-columns page-full" data-number="3">
+<h1 data-number="3"><span class="header-section-number">3</span> 地図を作る方法</h1>
 <div class="page-columns page-full"><p>この節は LLM に限らない地図の作り方の整理である． 伊庭の特集の序の方法の系統と，杉浦らによる類似度のマッピングの整理 <span class="citation" data-cites="杉浦_etal_2022_確率的埋め込みを用いた複数の類似度のマッピング">(<a href="#ref-杉浦_etal_2022_確率的埋め込みを用いた複数の類似度のマッピング" role="doc-biblioref">杉浦 et al., 2022</a>)</span> を基本とする．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">杉浦他 (2022). 確率的埋め込みを用いた複数の類似度のマッピング. <em>電子情報通信学会論文誌 D</em>.</span></div></div>
 <section id="二つの出発点" class="level2">
 <h2 class="anchored" data-anchor-id="二つの出発点">二つの出発点</h2>
@@ -2820,7 +2827,7 @@ x &amp;\mapsto T(x) = \{t_{\lambda&#39;}(x)\} \mapsto Z(x) = \{z_\lambda(x),\ \l
 <p>Bell &amp; Sejnowski (1995). An <span>Information-Maximization Approach</span> to <span>Blind Separation</span> and <span>Blind Deconvolution</span>. <em>Neural Computation</em>.</p>
 <p>Hastie &amp; Tibshirani (2002). Independent <span>Components Analysis</span> through <span>Product Density Estimation</span>. <em>Advances in <span>Neural Information Processing Systems</span></em>.</p>
 <p>Lee &amp; Seung (1999). Learning the parts of objects by non-negative matrix factorization. <em>Nature</em>.</p>
-</div></div><p>PCA と確率的 PCA は同じ部分空間を与えるが，確率モデルにすると尤度で次元を選び，欠測を扱い，混合へ広げられる． 独立成分分析は回転の任意性を独立性で解くので，因子分析で問題になる「軸の向きの意味」に一つの答えを与える． 平面への射影と曲面への射影の違いは，3 次元の点を平面 (PCA)，2 次曲面，主曲面に射影して比べるデモで確かめられる (demo/reduction.html)．</p>
+</div></div><p>PCA と確率的 PCA は同じ部分空間を与えるが，確率モデルにすると尤度で次元を選び，欠測を扱い，混合へ広げられる． 独立成分分析は回転の任意性を独立性で解くので，因子分析で問題になる「軸の向きの意味」に一つの答えを与える． 平面への射影と曲面への射影の違いは，3 次元の点を平面 (PCA)，2 次曲面，主曲面に射影して比べる <a href="https://noboru-murata.github.io/talks/llm-atlas-ext/demo/reduction.html">デモ「次元縮約」</a> で確かめられる．</p>
 <p>LLM の地図で次元縮約の道に乗るのは，モデルごとに同じ長さのベクトルが作れる場合である (4 節)． ベンチマークの成績のベクトル，文書ごとの対数尤度のベクトル，文書ごとの曲率のベクトルがそれにあたる．</p>
 </section>
 <section id="多次元尺度構成法の系統" class="level2 page-columns page-full">
@@ -2861,24 +2868,6 @@ x &amp;\mapsto T(x) = \{t_{\lambda&#39;}(x)\} \mapsto Z(x) = \{z_\lambda(x),\ \l
 <td>順序</td>
 </tr>
 <tr class="even">
-<td>距離の定義を変える</td>
-<td>Isomap <span class="citation" data-cites="Tenenbaum_etal_2000_GlobalGeometricFramework">(<a href="#ref-Tenenbaum_etal_2000_GlobalGeometricFramework" role="doc-biblioref">Tenenbaum et al., 2000</a>)</span>，拡散の距離と PHATE <span class="citation" data-cites="Moon_etal_2019_VisualizingStructureTransitions">(<a href="#ref-Moon_etal_2019_VisualizingStructureTransitions" role="doc-biblioref">Moon et al., 2019</a>)</span></td>
-<td>近傍のグラフの測地距離や拡散の距離に古典的 MDS をかける</td>
-<td>多様体に沿った距離</td>
-</tr>
-<tr class="odd">
-<td>近傍の関係を固有値問題に</td>
-<td>LLE <span class="citation" data-cites="Roweis_Saul_2000_NonlinearDimensionalityReduction">(<a href="#ref-Roweis_Saul_2000_NonlinearDimensionalityReduction" role="doc-biblioref">Roweis &amp; Saul, 2000</a>)</span>，Laplacian eigenmaps <span class="citation" data-cites="Belkin_Niyogi_2003_LaplacianEigenmapsDimensionality">(<a href="#ref-Belkin_Niyogi_2003_LaplacianEigenmapsDimensionality" role="doc-biblioref">Belkin &amp; Niyogi, 2003</a>)</span>，MVU <span class="citation" data-cites="Weinberger_Saul_2006_UnsupervisedLearningImage">(<a href="#ref-Weinberger_Saul_2006_UnsupervisedLearningImage" role="doc-biblioref">Weinberger &amp; Saul, 2006</a>)</span></td>
-<td>近傍の重みから作った行列の固有ベクトル</td>
-<td>近傍の配置</td>
-</tr>
-<tr class="even">
-<td>確率的埋め込み</td>
-<td>SNE <span class="citation" data-cites="Hinton_Roweis_2002_StochasticNeighborEmbedding">(<a href="#ref-Hinton_Roweis_2002_StochasticNeighborEmbedding" role="doc-biblioref">Hinton &amp; Roweis, 2002</a>)</span>，t-SNE <span class="citation" data-cites="Maaten_Hinton_2008_VisualizingDataUsing">(<a href="#ref-Maaten_Hinton_2008_VisualizingDataUsing" role="doc-biblioref">Maaten &amp; Hinton, 2008</a>)</span>，UMAP <span class="citation" data-cites="McInnes_etal_2020_UMAPUniformManifold">(<a href="#ref-McInnes_etal_2020_UMAPUniformManifold" role="doc-biblioref">McInnes et al., 2020</a>)</span></td>
-<td>近傍の確率の KL 情報量</td>
-<td>近傍 (確率の高い組)</td>
-</tr>
-<tr class="odd">
 <td>頑健な当てはめ</td>
 <td>robust Euclidean embedding <span class="citation" data-cites="Cayton_Dasgupta_2006_RobustEuclideanEmbedding">(<a href="#ref-Cayton_Dasgupta_2006_RobustEuclideanEmbedding" role="doc-biblioref">Cayton &amp; Dasgupta, 2006</a>)</span></td>
 <td>L1 損失で外れに頑健に</td>
@@ -2893,6 +2882,46 @@ x &amp;\mapsto T(x) = \{t_{\lambda&#39;}(x)\} \mapsto Z(x) = \{z_\lambda(x),\ \l
 <p>Groenen &amp; Velden (2016). Multidimensional <span>Scaling</span> by <span>Majorization</span>: <span>A Review</span>. <em>Journal of Statistical Software</em>.</p>
 <p>Ghojogh et al. (2023). Multidimensional <span>Scaling</span>, <span>Sammon Mapping</span>, and <span>Isomap</span>. <em>Elements of <span>Dimensionality Reduction</span> and <span>Manifold Learning</span></em>.</p>
 <p>Kruskal (1964). Multidimensional scaling by optimizing goodness of fit to a nonmetric hypothesis. <em>Psychometrika</em>.</p>
+<p>Cayton &amp; Dasgupta (2006). Robust <span>Euclidean</span> embedding. <em>Proceedings of the 23rd international conference on <span>Machine</span> learning</em>.</p>
+</div></div><p>ここまでは，与えられた距離の行列をそのまま使い，当てはめ方を変えたものである． 次は，距離の定義そのものや，重く見る組を変える系統である．</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 28%">
+<col style="width: 40%">
+<col style="width: 14%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>系統</th>
+<th>方法</th>
+<th>当てはめるもの・評価</th>
+<th>保つもの</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>距離の定義を変える</td>
+<td>Isomap <span class="citation" data-cites="Tenenbaum_etal_2000_GlobalGeometricFramework">(<a href="#ref-Tenenbaum_etal_2000_GlobalGeometricFramework" role="doc-biblioref">Tenenbaum et al., 2000</a>)</span>，拡散の距離と PHATE <span class="citation" data-cites="Moon_etal_2019_VisualizingStructureTransitions">(<a href="#ref-Moon_etal_2019_VisualizingStructureTransitions" role="doc-biblioref">Moon et al., 2019</a>)</span></td>
+<td>近傍のグラフの測地距離や拡散の距離に古典的 MDS をかける</td>
+<td>多様体に沿った距離</td>
+</tr>
+<tr class="even">
+<td>近傍の関係を固有値問題に</td>
+<td>LLE <span class="citation" data-cites="Roweis_Saul_2000_NonlinearDimensionalityReduction">(<a href="#ref-Roweis_Saul_2000_NonlinearDimensionalityReduction" role="doc-biblioref">Roweis &amp; Saul, 2000</a>)</span>，Laplacian eigenmaps <span class="citation" data-cites="Belkin_Niyogi_2003_LaplacianEigenmapsDimensionality">(<a href="#ref-Belkin_Niyogi_2003_LaplacianEigenmapsDimensionality" role="doc-biblioref">Belkin &amp; Niyogi, 2003</a>)</span>，MVU <span class="citation" data-cites="Weinberger_Saul_2006_UnsupervisedLearningImage">(<a href="#ref-Weinberger_Saul_2006_UnsupervisedLearningImage" role="doc-biblioref">Weinberger &amp; Saul, 2006</a>)</span></td>
+<td>近傍の重みから作った行列の固有ベクトル</td>
+<td>近傍の配置</td>
+</tr>
+<tr class="odd">
+<td>確率的埋め込み</td>
+<td>SNE <span class="citation" data-cites="Hinton_Roweis_2002_StochasticNeighborEmbedding">(<a href="#ref-Hinton_Roweis_2002_StochasticNeighborEmbedding" role="doc-biblioref">Hinton &amp; Roweis, 2002</a>)</span>，t-SNE <span class="citation" data-cites="Maaten_Hinton_2008_VisualizingDataUsing">(<a href="#ref-Maaten_Hinton_2008_VisualizingDataUsing" role="doc-biblioref">Maaten &amp; Hinton, 2008</a>)</span>，UMAP <span class="citation" data-cites="McInnes_etal_2020_UMAPUniformManifold">(<a href="#ref-McInnes_etal_2020_UMAPUniformManifold" role="doc-biblioref">McInnes et al., 2020</a>)</span></td>
+<td>近傍の確率の KL 情報量</td>
+<td>近傍 (確率の高い組)</td>
+</tr>
+</tbody>
+</table>
+
+<div class="no-row-height column-margin column-container"><div class="cite-margin">
 <p>Tenenbaum et al. (2000). A <span>Global Geometric Framework</span> for <span>Nonlinear Dimensionality Reduction</span>. <em>Science</em>.</p>
 <p>Moon et al. (2019). Visualizing structure and transitions in high-dimensional biological data. <em>Nature Biotechnology</em>.</p>
 <p>Roweis &amp; Saul (2000). Nonlinear <span>Dimensionality Reduction</span> by <span>Locally Linear Embedding</span>. <em>Science</em>.</p>
@@ -2901,19 +2930,18 @@ x &amp;\mapsto T(x) = \{t_{\lambda&#39;}(x)\} \mapsto Z(x) = \{z_\lambda(x),\ \l
 <p>Hinton &amp; Roweis (2002). Stochastic <span>Neighbor Embedding</span>. <em>Advances in <span>Neural Information Processing Systems</span></em>.</p>
 <p>Maaten &amp; Hinton (2008). Visualizing <span>Data</span> using t-<span>SNE</span>. <em>Journal of Machine Learning Research</em>.</p>
 <p>McInnes et al. (2020). <span>UMAP</span>: <span>Uniform Manifold Approximation</span> and <span>Projection</span> for <span>Dimension Reduction</span>.</p>
-<p>Cayton &amp; Dasgupta (2006). Robust <span>Euclidean</span> embedding. <em>Proceedings of the 23rd international conference on <span>Machine</span> learning</em>.</p>
 </div></div><p>Isomap と PHATE は距離の定義を変えた MDS，LLE や Laplacian eigenmaps は局所化した PCA の系統に入る． 確率的埋め込みは一見すると MDS と別物に見えるが，杉浦らの整理では MDS の評価関数を確率の言葉に取り替えたものとして同じ枠に入る (次の小節)． 4 節で見る赤塚・村田の方法は，Fisher 計量で重みを付けた近傍のグラフで文書の間の測地距離を測るので，「距離の定義を変える」系統を潜在空間に持ち込んだものである．</p>
-<p>これらの違いは demo/mds.html で確かめられる．3 次元の点の間の距離だけを渡し，距離の定義 (ユークリッド，近傍のグラフの測地距離，拡散の距離) と当てはめ方 (古典的 MDS，SMACOF，Sammon，非計量 MDS，t-SNE) を切り替えて，地図とシェパード図 (元の距離と地図の距離の散布図)，ストレス，近傍の保存の度合いを並べる． S 字の曲面は測地距離にすると開け，塊は t-SNE で分かれるが塊の間の距離は保たれず，球面は大円の距離をどの方法でも平面に歪みなく置けない．</p>
+<p>これらの違いは <a href="https://noboru-murata.github.io/talks/llm-atlas-ext/demo/mds.html">デモ「多次元尺度構成法」</a> で確かめられる．3 次元の点の間の距離だけを渡し，距離の定義 (ユークリッド，近傍のグラフの測地距離，拡散の距離) と当てはめ方 (古典的 MDS，SMACOF，Sammon，非計量 MDS，t-SNE) を切り替えて，地図とシェパード図 (元の距離と地図の距離の散布図)，ストレス，近傍の保存の度合いを並べる． S 字の曲面は測地距離にすると開け，塊は t-SNE で分かれるが塊の間の距離は保たれず，球面は大円の距離をどの方法でも平面に歪みなく置けない．</p>
 </section>
-<section id="非線形の地図も類似度の低階数近似" class="level2 page-columns page-full">
+<section id="非線形の地図も類似度の低階数近似" class="level2">
 <h2 class="anchored" data-anchor-id="非線形の地図も類似度の低階数近似">非線形の地図も類似度の低階数近似</h2>
-<div class="page-columns page-full"><p>SNE <span class="citation" data-cites="Hinton_Roweis_2002_StochasticNeighborEmbedding">(<a href="#ref-Hinton_Roweis_2002_StochasticNeighborEmbedding" role="doc-biblioref">Hinton &amp; Roweis, 2002</a>)</span>，t-SNE <span class="citation" data-cites="Maaten_Hinton_2008_VisualizingDataUsing">(<a href="#ref-Maaten_Hinton_2008_VisualizingDataUsing" role="doc-biblioref">Maaten &amp; Hinton, 2008</a>)</span>， UMAP <span class="citation" data-cites="McInnes_etal_2020_UMAPUniformManifold">(<a href="#ref-McInnes_etal_2020_UMAPUniformManifold" role="doc-biblioref">McInnes et al., 2020</a>)</span> といった確率的埋め込みは，一見すると MDS と別物に見える． 杉浦らは，類似度による定式化に絞ると，いずれも本質は類似度行列 <span class="math inline">\(S\)</span> の布置行列 <span class="math inline">\(X\)</span> による低階数近似 <span class="math inline">\(S \simeq X X^{\mathsf T}\)</span> であり， 違いは近似の誤差を何で測るかにあると整理した． 計量的 MDS は <span class="math display">\[\begin{equation}
+<p>SNE，t-SNE，UMAP といった確率的埋め込みは，一見すると MDS と別物に見える． 杉浦らは，類似度による定式化に絞ると，いずれも本質は類似度行列 <span class="math inline">\(S\)</span> の布置行列 <span class="math inline">\(X\)</span> による低階数近似 <span class="math inline">\(S \simeq X X^{\mathsf T}\)</span> であり， 違いは近似の誤差を何で測るかにあると整理した． 計量的 MDS は <span class="math display">\[\begin{equation}
 L_{\mathrm{F}}(S, X X^{\mathsf T}) = \|S - X X^{\mathsf T}\|_{\mathrm{F}}
 \end{equation}\]</span> を最小にし，特異値分解で解ける．誤差は類似度の大きさによらず均質に評価される． 確率的埋め込みは，類似度と座標のそれぞれから対象 <span class="math inline">\(o\)</span> ごとの条件付き確率 <span class="math display">\[\begin{equation}
 P_o(o&#39;) = \frac{f(\mathrm{sim}(o, o&#39;))}{F_o}, \qquad Q_o(o&#39;) = \frac{g(\boldsymbol{x}^{\mathsf T} \boldsymbol{x}&#39;)}{G_o}
 \end{equation}\]</span> を作り， <span class="math display">\[\begin{equation}
 L_{\mathrm{KL}}(S, X X^{\mathsf T}) = \sum_{o} D_{\mathrm{KL}}(P_o, Q_o)
-\end{equation}\]</span> で評価する．KL 情報量の性質から，類似度が大きい (確率が高い) 組の関係が重く見られる． 非線形性は，類似度を <span class="math inline">\(f\)</span> で変換して対象ごとに正規化する <strong>確率化</strong> と，二乗誤差を KL 情報量に替える <strong>評価の尺度</strong> の二か所から入る． 確率的埋め込みは，MDS の評価関数を確率の言葉に取り替えたものと読める．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Hinton &amp; Roweis (2002). Stochastic <span>Neighbor Embedding</span>. <em>Advances in <span>Neural Information Processing Systems</span></em>.</span><span class="cite-margin margin-aside">Maaten &amp; Hinton (2008). Visualizing <span>Data</span> using t-<span>SNE</span>. <em>Journal of Machine Learning Research</em>.</span><span class="cite-margin margin-aside">McInnes et al. (2020). <span>UMAP</span>: <span>Uniform Manifold Approximation</span> and <span>Projection</span> for <span>Dimension Reduction</span>.</span></div></div>
+\end{equation}\]</span> で評価する．KL 情報量の性質から，類似度が大きい (確率が高い) 組の関係が重く見られる． 非線形性は，類似度を <span class="math inline">\(f\)</span> で変換して対象ごとに正規化する <strong>確率化</strong> と，二乗誤差を KL 情報量に替える <strong>評価の尺度</strong> の二か所から入る． 確率的埋め込みは，MDS の評価関数を確率の言葉に取り替えたものと読める．</p>
 <p>低階数近似には直交行列の任意性があり，<span class="math inline">\(X&#39; = XA\)</span> でも <span class="math inline">\(X&#39; X&#39;^{\mathsf T} = X X^{\mathsf T}\)</span> である． 地図の回転と鏡像は意味を持たず，別々に作った地図はそのままでは比べられない．</p>
 </section>
 <section id="対象と特徴量の二つの座標系" class="level2">
@@ -2936,8 +2964,8 @@ P_u(o) = \exp(\mathrm{rel}(o, u) - \phi_u), \qquad Q_u(o) = \exp(\boldsymbol{x}^
 <p>どの地図も，何を保ち何を捨てたかで読み方が決まる． PCA と古典的 MDS は大域の配置を保つが，曲がった構造は重なって潰れる． t-SNE や UMAP は近傍を保つが，離れた塊の距離，塊の大きさ，空白の形には意味がない． 地図の良し悪しは，元の距離や近傍がどれだけ保たれたか (ストレス，近傍の一致) と，文書の集合や乱数を変えても同じ配置が出るか (安定性) で確かめる．</p>
 </section>
 </section>
-<section id="llm-の地図をどう作るか" class="level1 page-columns page-full">
-<h1>LLM の地図をどう作るか</h1>
+<section id="llm-の地図をどう作るか" class="level1 page-columns page-full" data-number="4">
+<h1 data-number="4"><span class="header-section-number">4</span> LLM の地図をどう作るか</h1>
 <p>1 節の観測点ごとに，LLM を表す特性量とモデルの間の距離を定義し，3 節のどちらの道に乗るかを整理する． 共通の文書の集合 <span class="math inline">\(D = \{x_1, \dots, x_N\}\)</span> とモデルの集合 <span class="math inline">\(\{p_1, \dots, p_K\}\)</span> を固定する． 以下，方法は人の名前でなく，使う量の名前で呼ぶ (対数尤度ベクトルの方法，潜在空間の幾何の方法)．</p>
 <section id="これまでの-llm-の地図" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="これまでの-llm-の地図">これまでの LLM の地図</h2>
@@ -2947,7 +2975,7 @@ P_u(o) = \exp(\mathrm{rel}(o, u) - \phi_u), \qquad Q_u(o) = \exp(\boldsymbol{x}^
 <li><strong>生成した文</strong>: PhyloLM は出力の似方から距離を作り，系統樹を推定して成績を予測した <span class="citation" data-cites="Yax_etal_2025_PhyloLMInferringPhylogeny">(<a href="#ref-Yax_etal_2025_PhyloLMInferringPhylogeny" role="doc-biblioref">Yax et al., 2025</a>)</span>．</li>
 <li><strong>重み</strong>: Model Atlas の提案は，重みと派生の関係をグラフとして描く <span class="citation" data-cites="Horwitz_etal_2026_WeShouldChart">(<a href="#ref-Horwitz_etal_2026_WeShouldChart" role="doc-biblioref">Horwitz et al., 2026</a>)</span>．</li>
 <li><strong>内部の表現</strong>: 言語の最小対で起きる活性の変化の似方でモデルを比べる <span class="citation" data-cites="Zhou_etal_2025_LinguisticMinimalPairs">(<a href="#ref-Zhou_etal_2025_LinguisticMinimalPairs" role="doc-biblioref">Zhou et al., 2025</a>)</span>．</li>
-<li><strong>潜在空間の幾何</strong>: 赤塚・村田は文書のグラフ (Fisher 計量) どうしを比べる <span class="citation" data-cites="赤塚_村田_2025_エンコーダの潜在空間の幾何学量推定">(<a href="#ref-赤塚_村田_2025_エンコーダの潜在空間の幾何学量推定" role="doc-biblioref">赤塚 &amp; 村田, 2025</a>)</span> (長い版の草稿は未公開)．</li>
+<li><strong>潜在空間の幾何</strong>: 赤塚・村田は文書のグラフ (Fisher 計量) どうしを比べる <span class="citation" data-cites="赤塚_村田_2025_エンコーダの潜在空間の幾何学量推定">(<a href="#ref-赤塚_村田_2025_エンコーダの潜在空間の幾何学量推定" role="doc-biblioref">赤塚 &amp; 村田, 2025</a>)</span>．</li>
 </ul>
 <div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Oyama et al. (2025). Mapping 1,000+ <span>Language Models</span> via the <span>Log-Likelihood Vector</span>. <em>Proceedings of the 63rd <span>Annual Meeting</span> of the <span>Association</span> for <span>Computational Linguistics</span> (<span>Volume</span> 1: <span>Long Papers</span>)</em>.</span><span class="cite-margin margin-aside">Oyama et al. (2026). Language <span>Model Maps</span> for <span>Prompt-Response Distributions</span> via <span>Log-Likelihood Vectors</span>. <em>Proceedings of the 2026 <span>Conference</span> on <span>Empirical Methods</span> in <span>Natural Language Processing</span></em>.</span><span class="cite-margin margin-aside">Kishino et al. (2026). Establishing a <span>Scale</span> for <span>Kullback-Leibler Divergence</span> in <span>Language Models Across Various Settings</span>. <em>Findings of the <span>Association</span> for <span>Computational Linguistics</span>: <span>ACL</span> 2026</em>.</span><span class="cite-margin margin-aside">Yax et al. (2025). <span>PhyloLM</span>: <span>Inferring</span> the <span>Phylogeny</span> of <span>Large Language Models</span> and <span>Predicting</span> their <span>Performances</span> in <span>Benchmarks</span>. <em>International Conference on Learning Representations</em>.</span><span class="cite-margin margin-aside">Horwitz et al. (2026). We <span>Should Chart</span> an <span>Atlas</span> of <span>All</span> the <span>World</span>’s <span>Models</span>. <em>Advances in Neural Information Processing Systems</em>.</span><span class="cite-margin margin-aside">Zhou et al. (2025). Linguistic <span>Minimal Pairs Elicit Linguistic Similarity</span> in <span>Large Language Models</span>. <em>Proceedings of the 31st <span>International Conference</span> on <span>Computational Linguistics</span></em>.</span><span class="cite-margin margin-aside">赤塚・村田 (2025). エンコーダの潜在空間の幾何学量推定. <em>人工知能学会全国大会論文集</em>.</span></div><div class="page-columns page-full"><p>モデルを点とする地図の考え方は古く，下平はモデルの信頼集合とモデルの地図によるモデル探索を論じた <span class="citation" data-cites="下平_1993_モデルの信頼集合と地図によるモデル探索">(<a href="#ref-下平_1993_モデルの信頼集合と地図によるモデル探索" role="doc-biblioref">下平, 1993</a>)</span>．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">下平 (1993). モデルの信頼集合と地図によるモデル探索. <em>統計数理 = Proceedings of the Institute of Statistical Mathematics</em>.</span></div></div>
 </section>
@@ -2960,10 +2988,10 @@ P_u(o) = \exp(\mathrm{rel}(o, u) - \phi_u), \qquad Q_u(o) = \exp(\boldsymbol{x}^
 </ul>
 <p>どちらの道でも，何を特性量にするかで地図が比べているものが決まる． 外から見た能力 (ベンチマーク)，出力の分布 (対数尤度)，概念の空間 (潜在空間の幾何) の順に，モデルの内側へ入っていく．</p>
 </section>
-<section id="外から-評価の尺度とベンチマーク" class="level2">
+<section id="外から-評価の尺度とベンチマーク" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="外から-評価の尺度とベンチマーク">外から: 評価の尺度とベンチマーク</h2>
 <p>最も簡単な特性量は，複数のベンチマークの課題で各モデルの能力を得点化した得点のベクトルである． これを PCA などで縮約すれば地図になる (次元縮約の道)． 次元は課題の数で小さく解釈しやすいが，課題の選び方，学習データとの重なり (データの漏れ)，得点の天井と床の影響を受ける．</p>
-<p>LLM の評価の尺度は，地図の特性量として見ると <strong>何を物差しにするか</strong> で分けられる (詳しくは research/llm-evaluation-metrics.org)．</p>
+<p>LLM の評価の尺度は，地図の特性量として見ると <strong>何を物差しにするか</strong> で分けられる．</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 16%">
@@ -3010,8 +3038,8 @@ P_u(o) = \exp(\mathrm{rel}(o, u) - \phi_u), \qquad Q_u(o) = \exp(\boldsymbol{x}^
 </tr>
 </tbody>
 </table>
-<p>埋め込みの尺度と審査役は，*別のモデルの概念の空間* を物差しにしている点に注意が要る． それで描いた地図は，物差しのモデルの見方を含む． 被評価のモデル自身の潜在空間で文書の関係を測る潜在空間の幾何の方法 (赤塚・村田) は，この意味で物差しを外に置かない．</p>
-<p>ベンチマークの得点から低次元の「能力の空間」を作る研究はすでに多く，これはベンチマークの地図そのものである (いずれも書誌未登録)． 29 モデル × 27 課題の因子分析では推論・理解・中核の言語モデルの 3 因子が (Burnell ら 2023)， 標準化した得点の PCA では 3 成分で分散の約 97%，第 1 成分 (一般の能力) だけで約 80% が説明された (Ruan ら 2024)． 問題ごとの正誤には多次元の項目反応理論 <span class="math inline">\(P(\text{正答}) = \sigma(\boldsymbol{\alpha}_i \cdot \boldsymbol{\theta}_l + \beta_i)\)</span> が使われ (Maia Polo ら 2024)， これは 1 節の内積の softmax，3 節の対数双線形モデルと同じ形で，モデルの能力ベクトル <span class="math inline">\(\boldsymbol{\theta}_l\)</span> がそのまま地図の座標になる． 集計した得点の地図は第 1 成分 (一般の能力) が支配する． Oyama らの「平均の対数尤度だけでベンチマークの平均を r = 0.994 で予測できる」も同じ現象で，系列や派生の構造を見るには， 項目ごとの行列を使うか，能力の軸を除いた残りを見る必要がある． 誤りの一致からモデルの類似度を測ると (Goel ら 2025)，正答率が同じでも「どの問題で誤るか」の違いでモデルを並べられる (MDS の道)．</p>
+<p>埋め込みの尺度と審査役は， <strong>別のモデルの概念の空間</strong> を物差しにしている点に注意が要る． それで描いた地図は，物差しのモデルの見方を含む． 被評価のモデル自身の潜在空間で文書の関係を測る潜在空間の幾何の方法 (赤塚・村田) は，この意味で物差しを外に置かない．</p>
+<div class="page-columns page-full"><p>ベンチマークの得点から低次元の「能力の空間」を作る研究はすでに多く，これはベンチマークの地図そのものである． 29 モデル × 27 課題の因子分析では推論・理解・中核の言語モデルの 3 因子が得られ <span class="citation" data-cites="Burnell_etal_2023_RevealingStructureLanguage">(<a href="#ref-Burnell_etal_2023_RevealingStructureLanguage" role="doc-biblioref">Burnell et al., 2023</a>)</span>， 標準化した得点の PCA では 3 成分で分散の約 97%，第 1 成分 (一般の能力) だけで約 80% が説明された <span class="citation" data-cites="Ruan_etal_2024_ObservationalScalingLaws">(<a href="#ref-Ruan_etal_2024_ObservationalScalingLaws" role="doc-biblioref">Ruan et al., 2024</a>)</span>． 問題ごとの正誤には多次元の項目反応理論 <span class="math inline">\(P(\text{正答}) = \sigma(\boldsymbol{\alpha}_i \cdot \boldsymbol{\theta}_l + \beta_i)\)</span> が使われ <span class="citation" data-cites="MaiaPolo_etal_2024_TinyBenchmarksEvaluatingLLMs">(<a href="#ref-MaiaPolo_etal_2024_TinyBenchmarksEvaluatingLLMs" role="doc-biblioref">Maia Polo et al., 2024</a>)</span>， これは 1 節の内積の softmax，3 節の対数双線形モデルと同じ形で，モデルの能力ベクトル <span class="math inline">\(\boldsymbol{\theta}_l\)</span> がそのまま地図の座標になる． 集計した得点の地図は第 1 成分 (一般の能力) が支配する． Oyama らの「平均の対数尤度だけでベンチマークの平均を r = 0.994 で予測できる」も同じ現象で，系列や派生の構造を見るには， 項目ごとの行列を使うか，能力の軸を除いた残りを見る必要がある． 誤りの一致からモデルの類似度を測ると <span class="citation" data-cites="Goel_etal_2025_GreatModelsThink">(<a href="#ref-Goel_etal_2025_GreatModelsThink" role="doc-biblioref">Goel et al., 2025</a>)</span>，正答率が同じでも「どの問題で誤るか」の違いでモデルを並べられる (MDS の道)．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Burnell et al. (2023). Revealing the structure of language model capabilities.</span><span class="cite-margin margin-aside">Ruan et al. (2024). Observational scaling laws and the predictability of language model performance. <em>Advances in neural information processing systems (NeurIPS)</em>.</span><span class="cite-margin margin-aside">Maia Polo et al. (2024). <span class="nocase">tinyBenchmarks</span>: Evaluating <span>LLMs</span> with fewer examples. <em>International conference on machine learning (ICML)</em>.</span><span class="cite-margin margin-aside">Goel et al. (2025). Great models think alike and this undermines <span>AI</span> oversight. <em>International conference on machine learning (ICML)</em>.</span></div></div>
 <p>評価の尺度の多くは「外から」と「出力」の側にあり，概念の空間を直接に測る尺度は評価の分野にはほとんど無い． 2 節の動機が評価の研究の延長だけでは満たされない理由である．</p>
 </section>
 <section id="出力-対数尤度ベクトル-同時分布の地図" class="level2 page-columns page-full">
@@ -3030,11 +3058,7 @@ P_u(o) = \frac{p_o(u)}{\sum_{o&#39;} p_{o&#39;}(u)},
 </section>
 <section id="内部-潜在空間のグラフ-条件付き分布の族の地図" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="内部-潜在空間のグラフ-条件付き分布の族の地図">内部: 潜在空間のグラフ (条件付き分布の族の地図)</h2>
-<div class="page-columns page-full"><p>赤塚・村田は，1 節の <span class="math inline">\(\eta(x)\)</span> を指数型分布族の期待値パラメタとみて，その近くの幾何を標本の統計量で推定した <span class="citation" data-cites="赤塚_村田_2025_エンコーダの潜在空間の幾何学量推定">(<a href="#ref-赤塚_村田_2025_エンコーダの潜在空間の幾何学量推定" role="doc-biblioref">赤塚 &amp; 村田, 2025</a>)</span>． 重み付きの標本 <span class="math inline">\(\{(z_\lambda(x), w_\lambda)\}\)</span> から <span class="math display">\[\begin{align}
-\hat\eta_i &amp;= \sum_\lambda w_\lambda (z_\lambda)_i, \\
-\hat g_{ij} &amp;= \mathbb{E}_{\mathcal{D}_x}\bigl[(Z_i - \hat\eta_i)(Z_j - \hat\eta_j)\bigr], \\
-\hat\Gamma_{ijk} &amp;= \tfrac12 \mathbb{E}_{\mathcal{D}_x}\bigl[(Z_i - \hat\eta_i)(Z_j - \hat\eta_j)(Z_k - \hat\eta_k)\bigr]
-\end{align}\]</span> を求め，4 次のキュムラントまで使ってスカラー曲率 <span class="math inline">\(\hat\kappa(x)\)</span> を推定する <span class="citation" data-cites="Amari_1985_DifferentialGeometricalMethodsStatistics">(<a href="#ref-Amari_1985_DifferentialGeometricalMethodsStatistics" role="doc-biblioref">Amari, 1985</a>)</span>． 文書の間の距離は Fisher 計量で重みを付けた近傍のグラフの最短路 (Fisher Isomap) で測る． GPT-2 の潜在空間は全体に負の曲率 (双曲的．階層的な構造の示唆) を持ち，事前学習した大きなモデルほどその傾向が強い．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">赤塚・村田 (2025). エンコーダの潜在空間の幾何学量推定. <em>人工知能学会全国大会論文集</em>.</span><span class="cite-margin margin-aside">Amari (1985). Differential-<span>Geometrical Methods</span> in <span>Statistics</span>. <em>Springer</em>.</span></div></div>
+<div class="page-columns page-full"><p>赤塚・村田は，1 節の <span class="math inline">\(\eta(x)\)</span> を指数型分布族の期待値パラメタとみて，その近くの幾何を標本の統計量で推定した <span class="citation" data-cites="赤塚_村田_2025_エンコーダの潜在空間の幾何学量推定">(<a href="#ref-赤塚_村田_2025_エンコーダの潜在空間の幾何学量推定" role="doc-biblioref">赤塚 &amp; 村田, 2025</a>)</span>． 文書ごとに，潜在変数の重み付きの平均 <span class="math inline">\(\eta(x)\)</span> とばらつき (共分散) を求め，ばらつきで目盛りを付けた距離 (Fisher 計量．情報幾何の言葉では確率分布の間の局所的な距離 <span class="citation" data-cites="Amari_1985_DifferentialGeometricalMethodsStatistics">(<a href="#ref-Amari_1985_DifferentialGeometricalMethodsStatistics" role="doc-biblioref">Amari, 1985</a>)</span>) で，近い文書どうしを結ぶ． 離れた文書の間は，こうしてできた近傍のグラフの最短路で測る (Fisher Isomap)． 標本の統計量からは曲率も推定できる．推定の手続きの細かい所には，ここでは立ち入らない．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">赤塚・村田 (2025). エンコーダの潜在空間の幾何学量推定. <em>人工知能学会全国大会論文集</em>.</span><span class="cite-margin margin-aside">Amari (1985). Differential-<span>Geometrical Methods</span> in <span>Statistics</span>. <em>Springer</em>.</span></div></div>
 <p>LLM の地図は，モデル <span class="math inline">\(M\)</span> ごとに文書の間の測地距離の行列 <span class="math inline">\(D^{(M)} \in \mathbb{R}^{N \times N}\)</span> を作り， <span class="math display">\[\begin{equation}
 d(M_a, M_b) = 1 - \rho_{\mathrm{Spearman}}\bigl(D^{(M_a)}, D^{(M_b)}\bigr)
 \end{equation}\]</span> を古典的 MDS で 2 次元にしたものである．44 のモデルで，系列と世代がまとまり，パラメタ数より設計と学習データの系統が位置を決めた．</p>
@@ -3046,12 +3070,12 @@ d(M_a, M_b) = 1 - \rho_{\mathrm{Spearman}}\bigl(D^{(M_a)}, D^{(M_b)}\bigr)
 <li>必要なものが違う．前者は対数確率だけ，後者は隠れ状態と注意の重み (重みの公開されたモデル) を要する．</li>
 <li>地図への道が違う．前者は特徴ベクトルがあるので次元縮約も MDS もできる．後者は距離 (しかも順位の相関) しかないので MDS の道で， 順序だけを保つ非計量 MDS が筋の通った選択になる． 文書ごとの曲率を並べた <span class="math inline">\(\hat\kappa_M = (\hat\kappa(x_1), \dots, \hat\kappa(x_N))\)</span> を特徴ベクトルにすれば，次元縮約の道も作れる．</li>
 </ul>
-<p>2 節の動機に沿って言い直すと，赤塚・村田の方法は，各モデルにコーパスから作った <strong>グラフ</strong> を特性量として割り当てるものである． グラフの頂点は文書，辺の長さは潜在空間の中での文書の間の距離であり，Fisher 計量で重みを付けた k 近傍のグラフの最短路として，Isomap のように測地距離の行列にまとめる． モデルごとに潜在空間が違えば，同じコーパスから作ったグラフの様相も違う． グラフどうしの関係を測ればモデルの間の距離になり，それを MDS で配置すれば地図になる (多次元尺度構成法の道)． 距離の行列どうしの順位の相関は，グラフの辺の長さの順位がどれだけそろっているかを見ており，座標の取り方や単調な伸縮に依らない (1 節の「表から，座標と滑らかな関数へ」の最後で述べた任意性に左右されない)．</p>
+<p>2 節の動機に沿って言い直すと，赤塚・村田の方法は，各モデルにコーパスから作った <strong>グラフ</strong> を特性量として割り当てるものである． グラフの頂点は文書，辺の長さは潜在空間の中での文書の間の距離であり，Fisher 計量で重みを付けた k 近傍のグラフの最短路として，Isomap のように測地距離の行列にまとめる． モデルごとに潜在空間が違えば，同じコーパスから作ったグラフの様相も違う． グラフどうしの関係を測ればモデルの間の距離になり，それを MDS で配置すれば地図になる (多次元尺度構成法の道)． 距離の行列どうしの順位の相関は，グラフの辺の長さの順位がどれだけそろっているかを見ており，座標の取り方や単調な伸縮に依らない (1 節の「1 次元から多次元へ」で述べた任意性に左右されない)．</p>
 </section>
 <section id="同時分布の地図と条件付き分布の族の地図" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="同時分布の地図と条件付き分布の族の地図">同時分布の地図と，条件付き分布の族の地図</h2>
 <p>二つの方法の違いは，同時分布と条件付き分布の言葉でざっくりと言い表せる． 対数尤度ベクトルの方法が計算する文書の生成確率は，トークン列の同時確率である． コーパスの文書でその値をいくつかの点で求め，大きな指数型分布族を想定して各モデルの同時分布をその上に射影し，その族の上で距離を測る．これは <strong>同時分布の地図</strong> である． 一方，潜在空間の幾何の方法は，文脈のベクトルを作る潜在空間の働きに着目する． 文脈 (条件) ごとに次のトークンの分布を出すので，比べているのは条件付き確率どうしの関係，つまり LLM が作る確率分布の <strong>族</strong> である． その分布を Transformer が最後に作るトークンのベクトルの分布で定義し，その幾何を論じる．これも指数型分布族である．これは <strong>条件付き分布の族の地図</strong> である．</p>
-<div class="page-columns page-full"><p>同時分布の空間の中で見ると違いがはっきりする (<a href="#fig-map-joint-conditional" class="quarto-xref">図 11</a>)． 文脈の分布 <span class="math inline">\(q(c)\)</span> を決めればモデルの同時分布 <span class="math inline">\(q(c)\, p(y \mid c)\)</span> は 1 点だが，同じ条件付き分布を持つ同時分布は，<span class="math inline">\(q(c)\)</span> を動かすと文脈ごとの点の凸包，つまり部分空間をなす． 同時分布の地図はコーパスで決まる 1 点どうしを比べ，条件付き分布の族の地図はその部分空間の形 (文脈どうしの関係) を比べる． プロンプトについて条件付きの対数尤度を平均する方法 <span class="citation" data-cites="Oyama_etal_2026_LanguageModelMaps">(<a href="#ref-Oyama_etal_2026_LanguageModelMaps" role="doc-biblioref">Oyama et al., 2026</a>)</span> は，その間に位置づけられる．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Oyama et al. (2026). Language <span>Model Maps</span> for <span>Prompt-Response Distributions</span> via <span>Log-Likelihood Vectors</span>. <em>Proceedings of the 2026 <span>Conference</span> on <span>Empirical Methods</span> in <span>Natural Language Processing</span></em>.</span></div></div>
+<p>同時分布の空間の中で見ると違いがはっきりする (<a href="#fig-map-joint-conditional" class="quarto-xref">図 11</a>)． 文脈の分布 <span class="math inline">\(q(c)\)</span> を決めればモデルの同時分布 <span class="math inline">\(q(c)\, p(y \mid c)\)</span> は 1 点だが，同じ条件付き分布を持つ同時分布は，<span class="math inline">\(q(c)\)</span> を動かすと文脈ごとの点の凸包，つまり部分空間をなす． 同時分布の地図はコーパスで決まる 1 点どうしを比べ，条件付き分布の族の地図はその部分空間の形 (文脈どうしの関係) を比べる．</p>
 <div id="fig-map-joint-conditional" class="quarto-float quarto-figure quarto-figure-center anchored page-columns page-full">
 <figure class="quarto-float quarto-float-fig figure page-columns page-full">
 <div aria-describedby="fig-map-joint-conditional-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
@@ -3062,10 +3086,11 @@ d(M_a, M_b) = 1 - \rho_{\mathrm{Spearman}}\bigl(D^{(M_a)}, D^{(M_b)}\bigr)
 </figcaption>
 </figure>
 </div>
+<div class="page-columns page-full"><p>プロンプトについて条件付きの対数尤度を平均する方法 <span class="citation" data-cites="Oyama_etal_2026_LanguageModelMaps">(<a href="#ref-Oyama_etal_2026_LanguageModelMaps" role="doc-biblioref">Oyama et al., 2026</a>)</span> は，この二つの間に位置づけられる．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Oyama et al. (2026). Language <span>Model Maps</span> for <span>Prompt-Response Distributions</span> via <span>Log-Likelihood Vectors</span>. <em>Proceedings of the 2026 <span>Conference</span> on <span>Empirical Methods</span> in <span>Natural Language Processing</span></em>.</span></div></div>
 </section>
 <section id="グラフどうしの比べ方の候補" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="グラフどうしの比べ方の候補">グラフどうしの比べ方の候補</h2>
-<p>グラフの辺の相関は単純な比べ方で，ほかにも多くの候補がある (詳しくは research/graph-distances.org)． 同じコーパスを使うので，各モデルのグラフの頂点 (文書) の対応は既知であり，一つのモデルは「文書の上の距離空間」<span class="math inline">\((D, D^{(M)})\)</span> で表される． LLM の地図は，この <strong>距離空間の集合の地図</strong> である． 比べ方は，地図を作るための要件 (尺度や単調変換への不変性，局所か大域か，距離の公理，計算量，文書の標本による揺れ) で選ぶ．</p>
+<p>グラフの辺の相関は単純な比べ方で，ほかにも多くの候補がある． 同じコーパスを使うので，各モデルのグラフの頂点 (文書) の対応は既知であり，一つのモデルは「文書の上の距離空間」<span class="math inline">\((D, D^{(M)})\)</span> で表される． LLM の地図は，この <strong>距離空間の集合の地図</strong> である． 比べ方は，地図を作るための要件 (尺度や単調変換への不変性，局所か大域か，距離の公理，計算量，文書の標本による揺れ) で選ぶ．</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 19%">
@@ -3109,7 +3134,7 @@ d(M_a, M_b) = 1 - \rho_{\mathrm{Spearman}}\bigl(D^{(M_a)}, D^{(M_b)}\bigr)
 <td>曲率・中心性のプロファイル</td>
 <td>塊と橋，ハブ</td>
 <td>要</td>
-<td>Ollivier–Ricci 曲率は近傍グラフで多様体の曲率に収束する (書誌未登録)</td>
+<td>Ollivier–Ricci 曲率は近傍グラフで多様体の曲率に収束する <span class="citation" data-cites="vanderHoorn_etal_2021_OllivierRicciCurvatureConvergence">(<a href="#ref-vanderHoorn_etal_2021_OllivierRicciCurvatureConvergence" role="doc-biblioref"><span class="nocase">van der Hoorn et al.</span>, 2021</a>)</span></td>
 <td>次元縮約 (特徴ベクトル)</td>
 </tr>
 <tr class="odd">
@@ -3137,6 +3162,7 @@ d(M_a, M_b) = 1 - \rho_{\mathrm{Spearman}}\bigl(D^{(M_a)}, D^{(M_b)}\bigr)
 </table>
 
 <div class="no-row-height column-margin column-container"><div class="cite-margin">
+<p>van der Hoorn et al. (2021). <span>Ollivier–Ricci</span> curvature convergence in random geometric graphs. <em>Physical Review Research</em>.</p>
 <p>Jurman et al. (2010). An introduction to spectral distances in networks (extended version).</p>
 <p>Aktas et al. (2019). Persistence homology of networks: Methods and applications. <em>Applied Network Science</em>.</p>
 </div></div><p>順位の相関と RV 係数は大域を，k 近傍の一致は局所を見るので，二つの地図が食い違えば，大域と局所でモデルの似方が違うことになる． Ollivier–Ricci 曲率は赤塚・村田の曲率 (標本のモーメントからの推定) の離散の対応物で，文書ごとに突き合わせて確かめられる． 対応の要らない比べ方 (Gromov–Wasserstein，スペクトル，位相) は，対応を仮定した結果が文書の対応の付け方の人為でないことの確かめになり， 文書の集合をモデルごとに変える場合や，層の違う表現どうしを比べる場合にも効く． グラフ編集距離は計算が重く，Weisfeiler–Lehman のようなグラフカーネルは重み付きの距離のグラフに合わせにくいので，この目的には向かない．</p>
@@ -3216,42 +3242,22 @@ d(M_a, M_b) = 1 - \rho_{\mathrm{Spearman}}\bigl(D^{(M_a)}, D^{(M_b)}\bigr)
 </table>
 </section>
 </section>
-<section id="実験" class="level1">
-<h1>実験</h1>
-<p>この節は計画である．作例は計算をしてから書く．</p>
-<section id="モデルと文書" class="level2">
-<h2 class="anchored" data-anchor-id="モデルと文書">モデルと文書</h2>
+<section id="今後の計画" class="level1" data-number="5">
+<h1 data-number="5"><span class="header-section-number">5</span> 今後の計画</h1>
+<p>4 節の二つの方法は，赤塚が 100 個の公開モデルと 300 の文書で比べている (<a href="https://noboru-murata.github.io/talks/llm-atlas-ext/demo/atlas.html?set=akatsuka-100">デモ「100 個の LLM の地図」</a>)． 2 次元にする前の距離で数えると，系列はどちらでもまとまる (最近傍が同じ系列である割合は，対数尤度ベクトルで 86%，Fisher 計量の文書のグラフで 85%)． しかし，二つの方法で 10 近傍が一致する割合は 36% にとどまり，近くに来るモデルは違う． この先は，次の点を確かめたい．</p>
 <ul>
-<li>モデル: Hugging Face から系列・大きさ・時期の違うものを集める．まずは手元で動く 1B 以下のものから始め，系列ごとに基盤と派生 (指示調整，対話，コード，混合) をそろえる．</li>
-<li>文書: 1 つのコーパス (Pile の一部など) と，それとは別のコーパスの二つを用意し，文書の集合への依存を見る． 学習データとの重なり (Pile で学習したモデルが有利になる) に注意する．</li>
-<li>時期: 公開日と親のモデル (系譜) も記録しておく．</li>
+<li><strong>文書の集合への依存</strong>: 一つのコーパスと，それとは別のコーパスで地図を作り，配置がどれだけ変わるかを見る．学習データとの重なりが有利に働くモデルに注意する．</li>
+<li><strong>縮約の手法への依存</strong>: 同じ <span class="math inline">\(\tilde B\)</span> を PCA，t-SNE，UMAP，PHATE で縮約し，手法の違いで配置がどう変わるかを見る．</li>
+<li><strong>性能の軸の扱い</strong>: 行の中心化の有り無しで biplot を 2 枚作り，どの文書がモデルを分けているかを読む．</li>
+<li><strong>距離と当てはめ方</strong>: 潜在空間の幾何の <span class="math inline">\(1-\rho\)</span> を，古典的 MDS と非計量 MDS で配置して比べる．Fisher 計量をユークリッド距離に替えたものとも比べ，計量を入れる効果を見る．</li>
+<li><strong>外から見た能力との関係</strong>: ベンチマークの成績の PCA と並べ，三つの特性量の地図がどこで食い違うかを調べる．</li>
 </ul>
 </section>
-<section id="作る地図の組み合わせ" class="level2">
-<h2 class="anchored" data-anchor-id="作る地図の組み合わせ">作る地図の組み合わせ</h2>
-<ol type="1">
-<li>対数尤度の <span class="math inline">\(\tilde B\)</span> → PCA，t-SNE，UMAP，PHATE (縮約の手法の違い)．</li>
-<li>同じ <span class="math inline">\(B\)</span> → 対数双線形モデルの biplot．行の中心化の有り無しで 2 枚 (性能の軸の扱い)．</li>
-<li>潜在空間の幾何の <span class="math inline">\(1 - \rho\)</span> → 古典的 MDS と非計量 MDS (距離の定義と当てはめ方の違い)．</li>
-<li>Fisher 計量の代わりにユークリッドの Isomap にしたもの → MDS (Fisher 計量を入れる効果)．</li>
-<li>ベンチマーク → PCA (外から見た能力)．</li>
-</ol>
-</section>
-<section id="地図を見比べる道具" class="level2">
-<h2 class="anchored" data-anchor-id="地図を見比べる道具">地図を見比べる道具</h2>
-<ul>
-<li>地図のビューア: 座標の CSV を読み，2 枚の地図を並べて同じモデルを連動して強調する． 二つの地図の 10 近傍の一致の割合を出す．時間の列があれば，時点ごとの絞り込み，再生，時間を縦の軸にした積み重ね，系譜の線を描ける．</li>
-<li>次元縮約のデモ: 3 次元の点を平面 (PCA)，2 次曲面，主曲面に射影し，3 次元の点・面・射影の線と，面の上の座標 (地図) を並べる．</li>
-</ul>
-</section>
-<section id="作例" class="level2">
-<h2 class="anchored" data-anchor-id="作例">作例</h2>
-<p>(計算の後に書く)</p>
-</section>
-</section>
-<section id="おわりに" class="level1">
-<h1>おわりに</h1>
-<p>(作例の後に書く．方法ごとの長所と短所，何が分かり何が分からないか)</p>
+<section id="おわりに" class="level1" data-number="6">
+<h1 data-number="6"><span class="header-section-number">6</span> おわりに</h1>
+<p>LLM は，表を連続な関数に置き換え，文脈と語のベクトルの内積で次の語の確率を書く．その文脈のベクトルを作る途中に，文書や語を概念の近さで配置する潜在空間が現れる． LLM 自身が「地図を作る機械」であり，LLM の地図は，その機械どうしを比べる地図である．</p>
+<p>地図を描く道は，対象にベクトルを与えて縮める次元縮約と，対象の間の距離から配置する多次元尺度構成法の二つに整理できる． どちらの道でも，何を特性量とし，どの距離で測るかが，地図に写るものを決める． 対数尤度ベクトルの方法はモデルの出力を比べる同時分布の地図，潜在空間の幾何の方法は文書どうしの関係を比べる条件付き分布の族の地図であり， 100 個のモデルでの比較が示すように，二つの地図の近さは同じではない．</p>
+<p>したがって，一つの正しい地図があるわけではない．系譜を知りたいのか，能力を比べたいのか，内部の概念の空間の違いを見たいのかに応じて，特性量と距離と描き方を選ぶことになる． 選んだ地図がどれだけ信頼できるかを，文書の集合を替えたときの安定性や，元の距離の保たれ方で評価することが，これからの課題である．</p>
 
 </section>
 
@@ -3267,7 +3273,7 @@ Aktas, M. E., Akbas, E., &amp; Fatmaoui, A. E. (2019). Persistence homology of n
 Amari, S. (1985). <em>Differential-<span>Geometrical Methods</span> in <span>Statistics</span></em> (J. Berger, S. Fienberg, J. Gani, K. Krickeberg, I. Olkin, &amp; B. Singer, Eds.; Vol. 28). Springer. <a href="https://doi.org/10.1007/978-1-4612-5056-2">https://doi.org/10.1007/978-1-4612-5056-2</a>
 </div>
 <div id="ref-Amari_1987_DifferentialGeometryParametric" class="csl-entry" role="listitem">
-Amari, S. (1987). Differential geometry of a parametric family of invertible linear systems—<span>Riemannian</span> metric, dual affine connections, and divergence. <em>Mathematical Systems Theory</em>, <em>20</em>, 53–82.
+Amari, S. (1987). Differential geometry of a parametric family of invertible linear systems—<span>Riemannian</span> metric, dual affine connections, and divergence. <em>Mathematical Systems Theory</em>, <em>20</em>(1), 53–82. <a href="https://doi.org/10.1007/BF01692059">https://doi.org/10.1007/BF01692059</a>
 </div>
 <div id="ref-Amari_Nagaoka_2000_MethodsInformationGeometry" class="csl-entry" role="listitem">
 Amari, S., &amp; Nagaoka, H. (2000). <em>Methods of <span>Information Geometry</span></em> (Vol. 191). American Mathematical Society. <a href="https://doi.org/10.1090/mmono/191">https://doi.org/10.1090/mmono/191</a>
@@ -3287,8 +3293,11 @@ Bell, A. J., &amp; Sejnowski, T. J. (1995). An <span>Information-Maximization Ap
 <div id="ref-Bengio_etal_2003_NeuralProbabilisticLanguage" class="csl-entry" role="listitem">
 Bengio, Y., Ducharme, R., Vincent, P., &amp; Jauvin, C. (2003). A <span>Neural Probabilistic Language Model</span>. <em>Journal of Machine Learning Research</em>, <em>3</em>, 1137–1155. <a href="https://www.jmlr.org/papers/v3/bengio03a.html?source=post_page---------------------------&amp;ref=https://githubhelp.com">https://www.jmlr.org/papers/v3/bengio03a.html?source=post_page---------------------------&amp;ref=https://githubhelp.com</a>
 </div>
-<div id="ref-Box_Jenkins_1970_TimeSeriesAnalysis" class="csl-entry" role="listitem">
-Box, G. E. P., &amp; Jenkins, G. M. (1970). <em>Time series analysis: Forecasting and control</em>. Holden-Day.
+<div id="ref-Box_Jenkins_1976_TimeSeriesAnalysis" class="csl-entry" role="listitem">
+Box, G. E. P., &amp; Jenkins, G. M. (1976). <em>Time series analysis : Forecasting and control</em> (Rev. ed). Holden-Day. <a href="https://ci.nii.ac.jp/ncid/BA00172145">https://ci.nii.ac.jp/ncid/BA00172145</a>
+</div>
+<div id="ref-Burnell_etal_2023_RevealingStructureLanguage" class="csl-entry" role="listitem">
+Burnell, R., Hao, H., Conway, A. R. A., &amp; Hernández-Orallo, J. (2023). <em>Revealing the structure of language model capabilities</em>. <a href="https://arxiv.org/abs/2306.10062">https://arxiv.org/abs/2306.10062</a>
 </div>
 <div id="ref-Cayton_Dasgupta_2006_RobustEuclideanEmbedding" class="csl-entry" role="listitem">
 Cayton, L., &amp; Dasgupta, S. (2006). Robust <span>Euclidean</span> embedding. <em>Proceedings of the 23rd International Conference on <span>Machine</span> Learning, <span>ICML</span> ’06</em>, 169–176. <a href="https://doi.org/10.1145/1143844.1143866">https://doi.org/10.1145/1143844.1143866</a>
@@ -3300,16 +3309,19 @@ Dao, T., &amp; Gu, A. (2024, June 6). <em>Transformers are <span>SSMs</span>: <s
 de Leeuw, J., &amp; Mair, P. (2009). Multidimensional scaling using majorization: <span>SMACOF</span> in <span>R</span>. <em>Journal of Statistical Software</em>, <em>31</em>(3), 1–30. <a href="https://doi.org/10.18637/jss.v031.i03">https://doi.org/10.18637/jss.v031.i03</a>
 </div>
 <div id="ref-De_etal_2024_GriffinMixingGated" class="csl-entry" role="listitem">
-<span class="nocase">De, S. et al.</span> (2024). <em>Griffin: Mixing gated linear recurrences with local attention for efficient language models</em>. <a href="https://arxiv.org/abs/2402.19427">https://arxiv.org/abs/2402.19427</a>
+De, S., Smith, S. L., Fernando, A., Botev, A., Cristian-Muraru, G., Gu, A., Haroun, R., Berrada, L., Chen, Y., Srinivasan, S., Desjardins, G., Doucet, A., Budden, D., Teh, Y. W., Pascanu, R., Freitas, N. D., &amp; Gulcehre, C. (2024, February 29). <em>Griffin: <span>Mixing Gated Linear Recurrences</span> with <span>Local Attention</span> for <span>Efficient Language Models</span></em>. <a href="https://doi.org/10.48550/arXiv.2402.19427">https://doi.org/10.48550/arXiv.2402.19427</a>
 </div>
 <div id="ref-Devlin_etal_2019_BERTPretrainingDeep" class="csl-entry" role="listitem">
 Devlin, J., Chang, M.-W., Lee, K., &amp; Toutanova, K. (2019). <span>BERT</span>: <span>Pre</span>-training of <span>Deep Bidirectional Transformers</span> for <span>Language Understanding</span>. In J. Burstein, C. Doran, &amp; T. Solorio (Eds.), <em>Proceedings of the 2019 <span>Conference</span> of the <span>North American Chapter</span> of the <span>Association</span> for <span>Computational Linguistics</span>: <span>Human Language Technologies</span>, <span>Volume</span> 1 (<span>Long</span> and <span>Short Papers</span>)</em> (pp. 4171–4186). Association for Computational Linguistics. <a href="https://doi.org/10.18653/v1/N19-1423">https://doi.org/10.18653/v1/N19-1423</a>
 </div>
-<div id="ref-Dong_etal_2024_HymbaHybridheadArchitecture" class="csl-entry" role="listitem">
-<span class="nocase">Dong, X. et al.</span> (2024). <em>Hymba: A hybrid-head architecture for small language models</em>. <a href="https://arxiv.org/abs/2411.13676">https://arxiv.org/abs/2411.13676</a>
+<div id="ref-Dong_etal_2025_HymbaHybridheadArchitecture" class="csl-entry" role="listitem">
+Dong, X., Fu, Y., Diao, S., Byeon, W., Chen, Z., Mahabaleshwarkar, A., Liu, S.-Y., Van keirsbilck, M., Chen, M.-H., Suhara, Y., Lin, Y. C., Kautz, J., &amp; Molchanov, P. (2025). Hymba: <span>A Hybrid</span>-head <span>Architecture</span> for <span>Small Language Models</span>. <em>International Conference on Learning Representations</em>, <em>2025</em>, 97729–97755. <a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/f32def07618040e540e0a6182e290562-Abstract-Conference.html">https://proceedings.iclr.cc/paper_files/paper/2025/hash/f32def07618040e540e0a6182e290562-Abstract-Conference.html</a>
 </div>
 <div id="ref-Ghojogh_etal_2023_MultidimensionalScalingSammon" class="csl-entry" role="listitem">
 Ghojogh, B., Crowley, M., Karray, F., &amp; Ghodsi, A. (2023). Multidimensional <span>Scaling</span>, <span>Sammon Mapping</span>, and <span>Isomap</span>. In <em>Elements of <span>Dimensionality Reduction</span> and <span>Manifold Learning</span></em> (pp. 185–205). Springer, Cham. <a href="https://doi.org/10.1007/978-3-031-10602-6_7">https://doi.org/10.1007/978-3-031-10602-6_7</a>
+</div>
+<div id="ref-Goel_etal_2025_GreatModelsThink" class="csl-entry" role="listitem">
+Goel, S., Strüber, J., Auzina, I. A., Chandra, K. K., Kumaraguru, P., Kiela, D., Prabhu, A., Bethge, M., &amp; Geiping, J. (2025). Great models think alike and this undermines <span>AI</span> oversight. <em>International Conference on Machine Learning (ICML)</em>. <a href="https://arxiv.org/abs/2502.04313">https://arxiv.org/abs/2502.04313</a>
 </div>
 <div id="ref-Groenen_vandeVelden_2016_MultidimensionalScalingMajorization" class="csl-entry" role="listitem">
 Groenen, P. J. F., &amp; van de Velden, M. (2016). Multidimensional <span>Scaling</span> by <span>Majorization</span>: <span>A Review</span>. <em>Journal of Statistical Software</em>, <em>73</em>(8), 1–26. <a href="https://doi.org/10.18637/jss.v073.i08">https://doi.org/10.18637/jss.v073.i08</a>
@@ -3336,13 +3348,13 @@ Horwitz, E., Kurer, N., Kahana, J., Amar, L., &amp; Hoshen, Y. (2026). We <span>
 Jain, S., &amp; Wallace, B. C. (2019). Attention is not <span>Explanation</span>. In J. Burstein, C. Doran, &amp; T. Solorio (Eds.), <em>Proceedings of the 2019 <span>Conference</span> of the <span>North American Chapter</span> of the <span>Association</span> for <span>Computational Linguistics</span>: <span>Human Language Technologies</span>, <span>Volume</span> 1 (<span>Long</span> and <span>Short Papers</span>)</em> (pp. 3543–3556). Association for Computational Linguistics. <a href="https://doi.org/10.18653/v1/N19-1357">https://doi.org/10.18653/v1/N19-1357</a>
 </div>
 <div id="ref-Jelassi_etal_2024_RepeatMeTransformers" class="csl-entry" role="listitem">
-<span class="nocase">Jelassi, S. et al.</span> (2024). <em>Repeat after me: Transformers are better than state space models at copying</em>. <a href="https://arxiv.org/abs/2402.01032">https://arxiv.org/abs/2402.01032</a>
+Jelassi, S., Brandfonbrener, D., Kakade, S. M., &amp; Malach, E. (2024). Repeat <span>After Me</span>: <span>Transformers</span> are <span>Better</span> than <span>State Space Models</span> at <span>Copying</span>. <em>Proceedings of the 41st <span>International Conference</span> on <span>Machine Learning</span></em>, 21502–21521. <a href="https://proceedings.mlr.press/v235/jelassi24a.html">https://proceedings.mlr.press/v235/jelassi24a.html</a>
 </div>
 <div id="ref-Jurman_etal_2010_IntroductionSpectralDistances" class="csl-entry" role="listitem">
 Jurman, G., Visintainer, R., &amp; Furlanello, C. (2010, October 26). <em>An introduction to spectral distances in networks (extended version)</em>. <a href="https://doi.org/10.48550/arXiv.1005.0103">https://doi.org/10.48550/arXiv.1005.0103</a>
 </div>
 <div id="ref-Katharopoulos_etal_2020_TransformersAreRNNs" class="csl-entry" role="listitem">
-Katharopoulos, A., Vyas, A., Pappas, N., &amp; Fleuret, F. (2020). Transformers are <span>RNNs</span>: Fast autoregressive transformers with linear attention. <em>Proceedings of the 37th International Conference on Machine Learning (ICML)</em>. <a href="https://arxiv.org/abs/2006.16236">https://arxiv.org/abs/2006.16236</a>
+Katharopoulos, A., Vyas, A., Pappas, N., &amp; Fleuret, F. (2020). Transformers are <span>RNNs</span>: <span>Fast Autoregressive Transformers</span> with <span>Linear Attention</span>. <em>Proceedings of the 37th <span>International Conference</span> on <span>Machine Learning</span></em>, 5156–5165. <a href="https://proceedings.mlr.press/v119/katharopoulos20a.html">https://proceedings.mlr.press/v119/katharopoulos20a.html</a>
 </div>
 <div id="ref-Kishino_etal_2026_EstablishingScaleKullbackLeibler" class="csl-entry" role="listitem">
 Kishino, R., Takase, Y., Oyama, M., Yamagiwa, H., &amp; Shimodaira, H. (2026). Establishing a <span>Scale</span> for <span>Kullback-Leibler Divergence</span> in <span>Language Models Across Various Settings</span>. In M. Liakata, V. P. Moreira, J. Zhang, &amp; D. Jurgens (Eds.), <em>Findings of the <span>Association</span> for <span>Computational Linguistics</span>: <span>ACL</span> 2026</em> (pp. 23223–23248). Association for Computational Linguistics. <a href="https://doi.org/10.18653/v1/2026.findings-acl.1163">https://doi.org/10.18653/v1/2026.findings-acl.1163</a>
@@ -3359,11 +3371,14 @@ Le, Q., &amp; Mikolov, T. (2014). Distributed <span>Representations</span> of <s
 <div id="ref-Lee_Seung_1999_LearningPartsObjects" class="csl-entry" role="listitem">
 Lee, D. D., &amp; Seung, H. S. (1999). Learning the parts of objects by non-negative matrix factorization. <em>Nature</em>, <em>401</em>(6755), 788–791. <a href="https://doi.org/10.1038/44565">https://doi.org/10.1038/44565</a>
 </div>
-<div id="ref-Lieber_etal_2025_JambaHybridTransformerMamba" class="csl-entry" role="listitem">
-<span class="nocase">Lieber, O. et al.</span> (2025). Jamba: Hybrid <span>Transformer-Mamba</span> language models. <em>International Conference on Learning Representations (ICLR)</em>. <a href="https://arxiv.org/abs/2403.19887">https://arxiv.org/abs/2403.19887</a>
+<div id="ref-Lenz_etal_2025_JambaHybridTransformerMamba" class="csl-entry" role="listitem">
+<span class="nocase">Lenz, B., Lieber, O., Arazi, A., Bergman, A., Manevich, A., Peleg, B., Aviram, B., Almagor, C., Fridman, C., Padnos, D., Gissin, D., Jannai, D., Muhlgay, D., Zimberg, D., Gerber, E., Dolev, E., Krakovsky, E., Sa, E., Schwartz, E., … Shoham, Y.</span> (2025). Jamba: <span>Hybrid Transformer-Mamba Language Models</span>. <em>International Conference on Learning Representations</em>, <em>2025</em>, 67959–67984. <a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/a9ed43fa31dc8b4a7d7a673d713dcb5f-Abstract-Conference.html">https://proceedings.iclr.cc/paper_files/paper/2025/hash/a9ed43fa31dc8b4a7d7a673d713dcb5f-Abstract-Conference.html</a>
 </div>
 <div id="ref-Maaten_Hinton_2008_VisualizingDataUsing" class="csl-entry" role="listitem">
 Maaten, L. van der, &amp; Hinton, G. (2008). Visualizing <span>Data</span> using t-<span>SNE</span>. <em>Journal of Machine Learning Research</em>, <em>9</em>(86), 2579–2605. <a href="http://jmlr.org/papers/v9/vandermaaten08a.html">http://jmlr.org/papers/v9/vandermaaten08a.html</a>
+</div>
+<div id="ref-MaiaPolo_etal_2024_TinyBenchmarksEvaluatingLLMs" class="csl-entry" role="listitem">
+Maia Polo, F., Weber, L., Choshen, L., Sun, Y., Xu, G., &amp; Yurochkin, M. (2024). <span class="nocase">tinyBenchmarks</span>: Evaluating <span>LLMs</span> with fewer examples. <em>International Conference on Machine Learning (ICML)</em>. <a href="https://arxiv.org/abs/2402.14992">https://arxiv.org/abs/2402.14992</a>
 </div>
 <div id="ref-McInnes_etal_2020_UMAPUniformManifold" class="csl-entry" role="listitem">
 McInnes, L., Healy, J., &amp; Melville, J. (2020, September 17). <em><span>UMAP</span>: <span>Uniform Manifold Approximation</span> and <span>Projection</span> for <span>Dimension Reduction</span></em>. <a href="https://doi.org/10.48550/arXiv.1802.03426">https://doi.org/10.48550/arXiv.1802.03426</a>
@@ -3387,16 +3402,19 @@ Oyama, M., Takase, Y., &amp; Shimodaira, H. (2026). Language <span>Model Maps</s
 Oyama, M., Yamagiwa, H., Takase, Y., &amp; Shimodaira, H. (2025). Mapping 1,000+ <span>Language Models</span> via the <span>Log-Likelihood Vector</span>. In W. Che, J. Nabende, E. Shutova, &amp; M. T. Pilehvar (Eds.), <em>Proceedings of the 63rd <span>Annual Meeting</span> of the <span>Association</span> for <span>Computational Linguistics</span> (<span>Volume</span> 1: <span>Long Papers</span>)</em> (pp. 32983–33038). Association for Computational Linguistics. <a href="https://doi.org/10.18653/v1/2025.acl-long.1584">https://doi.org/10.18653/v1/2025.acl-long.1584</a>
 </div>
 <div id="ref-Ren_etal_2025_SambaSimpleHybrid" class="csl-entry" role="listitem">
-<span class="nocase">Ren, L. et al.</span> (2025). Samba: Simple hybrid state space models for efficient unlimited context language modeling. <em>International Conference on Learning Representations (ICLR)</em>. <a href="https://arxiv.org/abs/2406.07522">https://arxiv.org/abs/2406.07522</a>
+Ren, L., Liu, Y., Lu, Y., Shen, Y., Liang, C., &amp; Chen, W. (2025). Samba: <span>Simple Hybrid State Space Models</span> for <span>Efficient Unlimited Context Language Modeling</span>. <em>International Conference on Learning Representations</em>, <em>2025</em>, 53551–53575. <a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/84a7fc24ed52e8eff514c33e8ac76ea3-Abstract-Conference.html">https://proceedings.iclr.cc/paper_files/paper/2025/hash/84a7fc24ed52e8eff514c33e8ac76ea3-Abstract-Conference.html</a>
 </div>
 <div id="ref-Roweis_Saul_2000_NonlinearDimensionalityReduction" class="csl-entry" role="listitem">
 Roweis, S. T., &amp; Saul, L. K. (2000). Nonlinear <span>Dimensionality Reduction</span> by <span>Locally Linear Embedding</span>. <em>Science</em>, <em>290</em>(5500), 2323–2326. <a href="https://doi.org/10.1126/science.290.5500.2323">https://doi.org/10.1126/science.290.5500.2323</a>
 </div>
+<div id="ref-Ruan_etal_2024_ObservationalScalingLaws" class="csl-entry" role="listitem">
+Ruan, Y., Maddison, C. J., &amp; Hashimoto, T. (2024). Observational scaling laws and the predictability of language model performance. <em>Advances in Neural Information Processing Systems (NeurIPS)</em>. <a href="https://arxiv.org/abs/2405.10938">https://arxiv.org/abs/2405.10938</a>
+</div>
 <div id="ref-Sundararajan_etal_2017_AxiomaticAttributionDeep" class="csl-entry" role="listitem">
 Sundararajan, M., Taly, A., &amp; Yan, Q. (2017). Axiomatic <span>Attribution</span> for <span>Deep Networks</span>. <em>Proceedings of the 34th <span>International Conference</span> on <span>Machine Learning</span></em>, 3319–3328. <a href="https://proceedings.mlr.press/v70/sundararajan17a.html">https://proceedings.mlr.press/v70/sundararajan17a.html</a>
 </div>
-<div id="ref-Suzuki_etal_2026_LIGLayerwiseIntegrated" class="csl-entry" role="listitem">
-Suzuki, E., Hino, H., &amp; Murata, N. (2026). <span>LIG</span>: Layer-wise integrated gradients for within-layer flow analysis in transformers. <em>International Conference on Neural Information Processing (ICONIP 2026)</em>. <a href="https://github.com/eightsuzuki/layer-wise-integrated-gradients">https://github.com/eightsuzuki/layer-wise-integrated-gradients</a>
+<div id="ref-Suzuki_etal_2027_LIGLayerWiseIntegrated" class="csl-entry" role="listitem">
+Suzuki, E., Hino, H., &amp; Murata, N. (2027). <span>LIG</span>: <span>Layer-Wise Integrated Gradients</span> for <span>Within-Layer Flow Analysis</span> in <span>Transformers</span>. In A. Bhatti, C. P. Lim, M. Doborjeh, K. Pasupa, A. C.-S. Leung, M. Mahmud, &amp; N. Javed (Eds.), <em>Neural <span>Information Processing</span></em> (pp. 134–149). Springer Nature. <a href="https://doi.org/10.1007/978-981-92-8113-8_10">https://doi.org/10.1007/978-981-92-8113-8_10</a>
 </div>
 <div id="ref-Tenenbaum_etal_2000_GlobalGeometricFramework" class="csl-entry" role="listitem">
 Tenenbaum, J. B., Silva, V. de, &amp; Langford, J. C. (2000). A <span>Global Geometric Framework</span> for <span>Nonlinear Dimensionality Reduction</span>. <em>Science</em>, <em>290</em>(5500), 2319–2323. <a href="https://doi.org/10.1126/science.290.5500.2319">https://doi.org/10.1126/science.290.5500.2319</a>
@@ -3407,6 +3425,9 @@ Tipping, M. E., &amp; Bishop, C. M. (1999). Probabilistic <span>Principal Compon
 <div id="ref-Torgerson_1952_MultidimensionalScalingTheory" class="csl-entry" role="listitem">
 Torgerson, W. S. (1952). Multidimensional <span>Scaling</span>: <span>I</span>. <span>Theory</span> and <span>Method</span>. <em>Psychometrika</em>, <em>17</em>(4), 401–419. <a href="https://doi.org/10.1007/BF02288916">https://doi.org/10.1007/BF02288916</a>
 </div>
+<div id="ref-vanderHoorn_etal_2021_OllivierRicciCurvatureConvergence" class="csl-entry" role="listitem">
+<span class="nocase">van der Hoorn, P., Cunningham, W. J., Lippner, G., Trugenberger, C., &amp; Krioukov, D.</span> (2021). <span>Ollivier–Ricci</span> curvature convergence in random geometric graphs. <em>Physical Review Research</em>, <em>3</em>, 013211. <a href="https://doi.org/10.1103/PhysRevResearch.3.013211">https://doi.org/10.1103/PhysRevResearch.3.013211</a>
+</div>
 <div id="ref-Vaswani_etal_2017_AttentionAllYou" class="csl-entry" role="listitem">
 Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, Ł., &amp; Polosukhin, I. (2017). Attention is <span>All</span> you <span>Need</span>. <em>Advances in <span>Neural Information Processing Systems</span></em>, <em>30</em>. <a href="https://proceedings.neurips.cc/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html">https://proceedings.neurips.cc/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html</a>
 </div>
@@ -3414,7 +3435,7 @@ Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Ka
 Weinberger, K. Q., &amp; Saul, L. K. (2006). Unsupervised <span>Learning</span> of <span>Image Manifolds</span> by <span>Semidefinite Programming</span>. <em>International Journal of Computer Vision</em>, <em>70</em>(1), 77–90. <a href="https://doi.org/10.1007/s11263-005-4939-z">https://doi.org/10.1007/s11263-005-4939-z</a>
 </div>
 <div id="ref-Xu_1991_DifferentialGeometricalStructures" class="csl-entry" role="listitem">
-Xu, D. (1991). Differential geometrical structures related to forecasting error variance ratios. <em>Annals of the Institute of Statistical Mathematics</em>, <em>43</em>(4), 621–646.
+Xu, D. (1991). Differential geometrical structures related to forecasting error variance ratios. <em>Annals of the Institute of Statistical Mathematics</em>, <em>43</em>(4), 621–646. <a href="https://doi.org/10.1007/BF00121643">https://doi.org/10.1007/BF00121643</a>
 </div>
 <div id="ref-Yax_etal_2025_PhyloLMInferringPhylogeny" class="csl-entry" role="listitem">
 Yax, N., Oudeyer, P.-Y., &amp; Palminteri, S. (2025). <span>PhyloLM</span>: <span>Inferring</span> the <span>Phylogeny</span> of <span>Large Language Models</span> and <span>Predicting</span> their <span>Performances</span> in <span>Benchmarks</span>. <em>International Conference on Learning Representations</em>, <em>2025</em>, 64792–64844. <a href="https://proceedings.iclr.cc/paper_files/paper/2025/hash/a2e28663712d5a3429a98918c3058f7b-Abstract-Conference.html">https://proceedings.iclr.cc/paper_files/paper/2025/hash/a2e28663712d5a3429a98918c3058f7b-Abstract-Conference.html</a>

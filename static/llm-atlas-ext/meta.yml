@@ -1,12 +1,13 @@
 # 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
-title: 大規模言語モデルの地図 (拡張版)
-subtitle: 言語モデルを確率分布の族として並べる
+title: 大規模言語モデルの地図
+subtitle: 地図の作り方を整理する
 kind: intro
 related: llm-atlas
+ai_assisted: true
 lang: ja
 authors:
 - name: 村田 昇
-abstract: '学外の講演「大規模言語モデルの地図」(2026-11-18) の拡張版．LLM の働きを統計の言葉で整理し， 文脈の要約を時系列のモデル (移動平均と自己回帰，時不変と時変) の見方で並べて，ARMA に倣う混成の構造の可能性を議論する． 後半では，出力の同時分布を比べる地図と，潜在空間の Fisher 計量で測った文書の関係を比べる地図を，100 個の LLM で比べる．
+abstract: '数多くの大規模言語モデル (LLM) を点として並べる「地図」の作り方を，何を測るか (特性量)，どう測るか (距離)，どう置くか (配置) の三つの選択として整理する． LLM の働きを統計の言葉でまとめて地図の材料を取り出し，次元縮約と多次元尺度構成法の系統を見渡したうえで， ベンチマーク，対数尤度，潜在空間のグラフによる地図を取り上げ，後の二つを 100 個の LLM で見比べる．
 
   '
 license: CC-BY-NC-4.0
@@ -28,6 +29,12 @@ items:
   label: 解説 (PDF)
 - kind: demo
   path: demo/atlas.html?set=akatsuka-100
-  label: デモ (100 個の LLM の地図)
+  label: 100 個の LLM の地図
+- kind: demo
+  path: demo/mds.html
+  label: 多次元尺度構成法
+- kind: demo
+  path: demo/reduction.html
+  label: 次元縮約
 id: llm-atlas-ext
-updated: 2026-12-09
+updated: 2026-12-25

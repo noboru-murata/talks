@@ -511,7 +511,7 @@ if (q.get('method')) { S.method = q.get('method'); $$('#methodSeg button').forEa
 setData();
 // スライドに埋め込むとき (?embed．embed.js) の段: 頁送りで状態を替える (各段は状態をまるごと決めるので戻っても同じ)
 const MDS_STEPS = [
-  { data: 'scurve', dist: 'euc', method: 'cmds', edges: 'knn', cap: 'S 字の曲面: ユークリッド距離 δ を古典的 MDS で置く (= PCA)．色が重なる' },
+  { data: 'scurve', dist: 'euc', method: 'cmds', edges: 'knn', cap: 'S 字の曲面: ユークリッド距離 δ を古典的 MDS で置く (= PCA)．S の形のまま開かない' },
   { data: 'scurve', dist: 'geo', method: 'cmds', edges: 'knn', cap: '曲面に沿った距離 (近傍グラフの最短路) にすると開ける (Isomap)' },
   { data: 'blobs', dist: 'euc', method: 'cmds', edges: 'all', cap: '球面の上の 4 つの塊: 古典的 MDS は大域の配置を保つ' },
   { data: 'blobs', dist: 'euc', method: 'tsne', edges: 'all', cap: 't-SNE: 塊ははっきり分かれるが，塊の間の距離と大きさは保たない' },
