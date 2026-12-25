@@ -6,7 +6,9 @@
  * 各手法は { snaps: [Y, …], Y, info } を返す．Y は n × 2 の配列の配列．反復のある手法は途中の配置を snaps に残す．
  * SMACOF・Sammon・非計量 MDS・t-SNE・測地距離・拡散の距離は llm_atlas の demo/mds.html の実装を写して手を入れた．
  */
-(function (root) {
+// 計算の全部を 1 つの関数に包む．DR.source はその文字列で，lab.html が Blob にして Web Worker の中でも同じ計算を動かす
+// (file:// では別ファイルの Worker を読めないため．2026-12-25)．だからこの関数の外の変数は使わない．
+const DR_FACTORY = function () {
 'use strict';
 const DR = {};
 
@@ -677,5 +679,28 @@ DR.context = function (X) {
   return { X, D, pca, scale: Math.sqrt(s / c) };
 };
 
-if (typeof module !== 'undefined' && module.exports) module.exports = DR; else root.DR = DR;
+// ============================================================ 1 件の計算 (Worker と，Worker が使えないときの画面の側で共通)
+// q: { dkey, kind, n, noise, seed, csv, m, opt, Y, ref, k }．Y があれば配置は計算せず評価だけ．store: データごとの距離と順位の控え (Map)
+// 返す値: { r (配置．Y を渡したときは null)，mt (評価) }
+DR.refOf = (ref, d) => ref !== 'orig' && d.intr ? 'intr' : 'orig';   // 基準の距離: auto と intr は固有の座標 (無ければ元の空間)
+DR.job = function (q, store) {
+  let e = store.get(q.dkey);
+  if (!e) {
+    const d = q.csv || DR.makeData(q.kind, q.n, q.noise, q.seed);
+    e = { d, ctx: DR.context(d.X), refs: {} }; store.set(q.dkey, e);
+    if (store.size > 3) store.delete(store.keys().next().value);
+  }
+  const ref = DR.refOf(q.ref, e.d);
+  if (!e.refs[ref]) { const R = ref === 'intr' ? DR.pairDist(e.d.intr) : e.ctx.D; e.refs[ref] = { R, Rrank: DR.rankMatrix(R) }; }
+  const { R, Rrank } = e.refs[ref], r = q.Y ? null : DR.run(q.m, e.ctx, q.opt), Y = q.Y || r.Y;
+  const mt = DR.metrics(R, Rrank, Y, q.k); mt.nprime = DR.effectiveN(R, Y).nprime; mt.k = q.k;
+  return { r, mt };
+};
+return DR;
+};
+
+(function (root) {
+  const DR = DR_FACTORY();
+  DR.source = '(' + DR_FACTORY + ')()';
+  if (typeof module !== 'undefined' && module.exports) module.exports = DR; else root.DR = DR;
 })(this);

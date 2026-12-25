@@ -2,6 +2,7 @@
 title: 次元縮約とデータの視覚化
 subtitle: 距離・近傍・確率から見た埋め込みの方法
 kind: intro
+ai_assisted: true
 lang: ja
 authors:
 - name: 村田 昇
@@ -28,6 +29,6 @@ items:
   label: 解説 (PDF)
 - kind: demo
   path: demo/lab.html
-  label: デモ (次元縮約の比較)
+  label: 次元縮約の比較
 id: dimension-reduction
 updated: 2026-12-25

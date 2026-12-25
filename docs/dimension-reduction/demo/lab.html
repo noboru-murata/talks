@@ -54,8 +54,12 @@ canvas.shep { flex: 0 0 112px; }
 .play { display: flex; align-items: center; gap: 6px; height: 24px; font-size: 12px; color: var(--muted); }
 .play input { flex: 1; }
 .play.off { visibility: hidden; }
-#busy { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.08); z-index: 5; font-size: 15px; }
-#busy.show { display: flex; }
+/* 計算中の札: 操作は止めない．すぐ終わるときはちらつかないよう，少し遅れて出す．その間，前の図は薄くする */
+#busy { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 5; font-size: 15px; pointer-events: none; }
+#busy.show { display: flex; animation: late .15s .25s both; }
+@keyframes late { from { opacity: 0; } to { opacity: 1; } }
+main { transition: opacity .15s; }
+main.stale { opacity: .3; transition-delay: .25s; }
 #busy div { background: var(--panel); padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line); }
 .legend { position: absolute; left: 4px; top: 2px; font-size: 11px; color: var(--muted); pointer-events: none; line-height: 1.4; }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 3px 0 6px; vertical-align: -1px; }
@@ -133,17 +137,16 @@ function seqColor(t) { t = Math.max(0, Math.min(1, t)) * (VIR.length - 1); const
 
 // ============================================================ 状態
 const S = {
-  data: 'swiss', n: 600, noise: 0, seed: 1, csv: null,
+  data: 'swiss', n: 600, noise: 0, seed: 1, csv: null, csvId: 0,
   A: { m: 'pca', opt: {} }, B: { m: 'isomap', opt: { k: 6 } }, cmp: true,
   ref: 'auto', kEval: 10, graph: false, align: true, showV: true,
-  d: null, ctx: null, colors: null, R: null, Rrank: null, knnOrig: null,
+  d: null, ctx: null, colors: null, R: null, knnOrig: null,
   res: { A: null, B: null }, frame: { A: 0, B: 0 }, met: { A: null, B: null },
   hover: -1, sel: null, rot: { yaw: -0.5, pitch: 0.95 }, show: null,
 };
 let playTimer = { A: 0, B: 0 };
 const cache = new Map();   // データ → { d, ctx }，方法 → 結果
-function dataKey() { return S.csv ? 'csv' : [S.data, S.n, S.noise, S.seed].join('|'); }
-function methodKey(side) { const s = S[side]; return dataKey() + '#' + s.m + JSON.stringify(s.opt); }
+function dataKey() { return S.csv ? 'csv' + S.csvId : [S.data, S.n, S.noise, S.seed].join('|'); }
 function specText(spec) {
   const M = DR.METHODS[spec.m], ps = M.params.filter(p => spec.opt[p[0]] != null && spec.opt[p[0]] !== p[2]).map(p => (p[0] === 'perp' ? 'perplexity' : p[0]) + ' = ' + spec.opt[p[0]]);
   const all = M.params.map(p => (p[0] === 'perp' ? 'perplexity' : p[0]) + ' = ' + (spec.opt[p[0]] != null ? spec.opt[p[0]] : p[2]));
@@ -183,15 +186,59 @@ function getData() {
   }
   return cache.get(k);
 }
-function compute(side) {
-  const k = methodKey(side);
-  if (!cache.has(k)) {
-    const spec = S[side], M = DR.METHODS[spec.m], opt = {};
-    M.params.forEach(p => { opt[p[0]] = spec.opt[p[0]] != null ? spec.opt[p[0]] : p[2]; });
-    opt.seed = S.seed;
-    cache.set(k, DR.run(spec.m, S.ctx, opt));
+// ---- 裏の計算 (Web Worker．2026-12-25)
+// 2 本の Worker で方法 A と B を並べて計算し，画面は止めない．Worker が使えない所では画面の側で計算する (前と同じ動き)
+const Pool = (function () {
+  const queue = [], pending = new Map(), store = new Map(), slots = [null, null];   // pending: 鍵 → Promise
+  let url = null, usable = typeof Worker !== 'undefined';
+  if (usable) try {
+    url = URL.createObjectURL(new Blob(['const DR = ' + DR.source + ';\nconst store = new Map();\n' +
+      'onmessage = e => { let a; try { a = DR.job(e.data, store); } catch (x) { a = { error: x.message }; } postMessage(a); };'], { type: 'text/javascript' }));
+  } catch (e) { usable = false; }
+  function finish(job, a) { pending.delete(job.key); if (a.error) job.reject(new Error(a.error)); else job.resolve(a); }
+  function local(job) { setTimeout(() => { let a; try { a = DR.job(job.q, store); } catch (x) { a = { error: x.message }; } finish(job, a); }, 30); }
+  function giveUp() {   // Worker を起こせない: 残りを画面の側で
+    usable = false; slots.forEach((s, i) => { if (s) { s.w.terminate(); if (s.job) queue.unshift(s.job); slots[i] = null; } }); pump();
   }
-  return cache.get(k);
+  function spawn(i) {
+    const s = { w: new Worker(url), job: null };
+    s.w.onmessage = e => { const job = s.job; s.job = null; finish(job, e.data); pump(); };
+    s.w.onerror = e => { e.preventDefault(); if (usable) giveUp(); };
+    return slots[i] = s;
+  }
+  function pump() {
+    if (!usable) { queue.splice(0).forEach(local); return; }
+    for (let i = 0; i < slots.length && queue.length; i++) {
+      let s = slots[i]; if (s && s.job) continue;
+      try { s = s || spawn(i); } catch (e) { giveUp(); return; }
+      s.job = queue.shift(); s.w.postMessage(s.job.q);
+    }
+  }
+  return {
+    get usable() { return usable; },
+    submit(key, q) {
+      if (!pending.has(key)) { pending.set(key, new Promise((resolve, reject) => queue.push({ key, q, resolve, reject }))); pump(); }
+      return pending.get(key);
+    },
+    // 要らなくなった計算 (前の設定や先読み) をやめて，Worker を空ける
+    keepOnly(keys) {
+      for (let i = queue.length - 1; i >= 0; i--) if (!keys.includes(queue[i].key)) { pending.delete(queue[i].key); queue.splice(i, 1); }
+      slots.forEach((s, i) => { if (s && s.job && !keys.includes(s.job.key)) { pending.delete(s.job.key); s.w.terminate(); slots[i] = null; } });
+    },
+  };
+})();
+// 1 つの方法の計算の注文．res: 配置の鍵，met: 評価の鍵．控え (cache) にあるものは計算しない
+function order(spec, ds) {
+  const M = DR.METHODS[spec.m], opt = {}, res = ds.dkey + '#' + spec.m + JSON.stringify(spec.opt), met = res + '@' + ds.ref + ds.k;
+  M.params.forEach(p => { opt[p[0]] = spec.opt[p[0]] != null ? spec.opt[p[0]] : p[2]; });
+  opt.seed = ds.seed;
+  return { res, met, q: Object.assign({ m: spec.m, opt }, ds) };
+}
+function currentDS() { return { dkey: dataKey(), kind: S.data, n: S.n, noise: S.noise, seed: S.seed, csv: S.csv, ref: S.ref, k: S.kEval }; }
+function obtain(o) {
+  if (cache.has(o.met)) return Promise.resolve();
+  const have = cache.get(o.res), q = have ? Object.assign({ Y: have.Y }, o.q) : o.q;
+  return Pool.submit(o.met, q).then(a => { if (a.r && !cache.has(o.res)) cache.set(o.res, a.r); cache.set(o.met, a.mt); });
 }
 function prepareData() {
   const g = getData(); S.d = g.d; S.ctx = g.ctx;
@@ -199,11 +246,11 @@ function prepareData() {
   if (d.cls) S.colors = d.cls.map(c => CAT[c % CAT.length]);
   else { const lo = Math.min(...d.tval), hi = Math.max(...d.tval); S.colors = d.tval.map(t => seqColor((t - lo) / (hi - lo || 1))); }
   $('#ref').querySelector('[value=intr]').disabled = !d.intr;
-  S.refEff = S.ref === 'auto' || (S.ref === 'intr' && !d.intr) ? (d.intr ? 'intr' : 'orig') : S.ref;
+  S.refEff = DR.refOf(S.ref, d);
   $('#ref').value = S.refEff;
   const refKey = dataKey() + '@' + S.refEff;
-  if (!cache.has(refKey)) { const R = S.refEff === 'intr' ? DR.pairDist(d.intr) : S.ctx.D; cache.set(refKey, { R, Rrank: DR.rankMatrix(R) }); }
-  const rr = cache.get(refKey); S.R = rr.R; S.Rrank = rr.Rrank;
+  if (!cache.has(refKey)) { const R = S.refEff === 'intr' ? DR.pairDist(d.intr) : S.ctx.D; cache.set(refKey, R); }
+  S.R = cache.get(refKey);
   S.knnOrig = DR.knnOf(S.ctx.D, 10);
   // 3 次元の図の座標 (4 次元以上は PCA の 3 成分)
   const P = d.X[0].length > 3 ? S.ctx.pca.Y3 : d.X.map(x => [x[0], x[1], x[2] || 0]);
@@ -219,27 +266,28 @@ function legend() {
   if (d.cls) { const k = Math.max(...d.cls) + 1; el.innerHTML = k <= 10 ? Array.from({ length: k }, (_, c) => '<i style="background:' + CAT[c] + '"></i>' + (c + 1)).join('') : ''; }
   else el.innerHTML = '色: ' + d.label + ' <i style="background:' + VIR[0] + '"></i>小 <i style="background:' + VIR[9] + '"></i>大';
 }
+let runId = 0;
+function stopPlay() { cancelAnimationFrame(playTimer.A); cancelAnimationFrame(playTimer.B); }
+// 今の設定の計算を頼み，そろったら図を一度に替える．待つ間に設定が変わったら，古い方は捨てる
 function runAll(then) {
-  cancelAnimationFrame(playTimer.A); cancelAnimationFrame(playTimer.B);
-  $('#busy').classList.add('show');
-  setTimeout(() => {
-    try {
-      prepareData();
-      for (const side of ['A', 'B']) {
-        if (side === 'B' && !S.cmp) { S.res.B = null; continue; }
-        const r = compute(side);
-        S.res[side] = r; S.frame[side] = r.snaps.length - 1;
-        const mk = methodKey(side) + '@' + S.refEff + S.kEval;
-        if (!cache.has(mk)) { const mt = DR.metrics(S.R, S.Rrank, r.Y, S.kEval); mt.nprime = DR.effectiveN(S.R, r.Y).nprime; cache.set(mk, mt); }
-        S.met[side] = cache.get(mk);
-        // 向き: 固有の座標 (無ければ PCA) に合わせる回転・鏡映
-        S.res[side].rotm = S.align ? DR.procrustes(r.Y, S.d.intr || S.ctx.pca.Y) : [[1, 0], [0, 1]];
-      }
-    } catch (e) { console.error(e); alert('計算に失敗しました: ' + e.message); }
-    $('#busy').classList.remove('show');
+  const id = ++runId, ds = currentDS(), want = { A: order(S.A, ds), B: S.cmp ? order(S.B, ds) : null };
+  const list = [want.A, want.B].filter(Boolean);
+  stopPlay(); Pool.keepOnly(list.map(o => o.met));
+  $('#busy div').textContent = '計算中…'; $('#busy').classList.add('show'); $('main').classList.add('stale');
+  Promise.all(list.map(obtain)).then(() => {
+    if (id !== runId) return;
+    stopPlay(); prepareData();
+    for (const side of ['A', 'B']) {
+      if (!want[side]) { S.res[side] = null; continue; }
+      const r = cache.get(want[side].res);
+      S.res[side] = r; S.frame[side] = r.snaps.length - 1; S.met[side] = cache.get(want[side].met);
+      // 向き: 固有の座標 (無ければ PCA) に合わせる回転・鏡映
+      r.rotm = S.align ? DR.procrustes(r.Y, S.d.intr || S.ctx.pca.Y) : [[1, 0], [0, 1]];
+    }
+    $('#busy').classList.remove('show'); $('main').classList.remove('stale');
     layout(); syncUI(); drawAll();
     if (then) then();
-  }, 30);
+  }).catch(e => { if (id !== runId) return; console.error(e); $('#busy div').textContent = '計算に失敗しました: ' + e.message; });
 }
 
 // ============================================================ 描画
@@ -290,7 +338,7 @@ function drawGraph(g, pts, nb) {
   g.stroke(); g.globalAlpha = 1;
 }
 function drawV() {
-  const c = cv.V; if (!c.offsetParent) return;
+  const c = cv.V; if (!c.offsetParent || !S.P3) return;
   const g = ctx2(c), s = parseFloat(c.style.width); g.clearRect(0, 0, s, s);
   const pr = S.P3.map(project3), sc = s * .44, pts = pr.map(p => [s / 2 + p[0] * sc, s / 2 + p[1] * sc + 6]);
   geom.V = pts;
@@ -348,7 +396,7 @@ function drawShepard(side) {
 }
 function metText(side) {
   // 評価の欄: 名前と値の 2 列の表 (狭い列でも折り返さない)
-  const r = S.res[side], mt = S.met[side], k = S.kEval;
+  const r = S.res[side], mt = S.met[side], k = mt.k;
   const f = (v, d = 3) => isFinite(v) ? v.toFixed(d) : '—';
   const rows = [[k + ' 近傍の一致', f(mt.knn)], ['trustworthiness', f(mt.trust)], ['continuity', f(mt.cont)],
     ['順位相関', f(mt.rho)], ['stress', f(mt.stress)],
@@ -416,7 +464,7 @@ $('#n').onchange = e => { S.n = Math.max(100, Math.min(900, +e.target.value || 6
 $('#noise').onchange = e => { S.noise = Math.max(0, Math.min(.5, +e.target.value || 0)); S.sel = null; runAll(autoplay); };
 $('#reseed').onclick = () => { S.seed++; S.sel = null; runAll(autoplay); };
 $('#csvbtn').onclick = () => $('#csv').click();
-$('#csv').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { S.csv = DR.parseCSV(t); if (S.csv.X.length > 1200) S.csv.X.length = 1200; for (const k of [...cache.keys()]) if (k.startsWith('csv')) cache.delete(k); S.sel = null; runAll(autoplay); } catch (er) { alert('CSV を読めません: ' + er.message); } }); };
+$('#csv').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { S.csv = DR.parseCSV(t); if (S.csv.X.length > 1200) S.csv.X.length = 1200; S.csvId++; for (const k of [...cache.keys()]) if (k.startsWith('csv')) cache.delete(k); S.sel = null; runAll(autoplay); } catch (er) { alert('CSV を読めません: ' + er.message); } }); };
 $('#cmp').onchange = e => { S.cmp = e.target.checked; runAll(); };
 $('#ref').onchange = e => { S.ref = e.target.value; runAll(); };
 $('#kEval').onchange = e => { S.kEval = Math.max(3, Math.min(50, +e.target.value || 10)); runAll(); };
@@ -516,16 +564,13 @@ function applyStep(k, play) {
   if (window.embedCaption) window.embedCaption((k + 1) + '/' + stepList.length + '　' + st.cap);
   runAll(() => { if (play !== false) autoplay(); prefetch(k + 1); });
 }
+// 次の段を裏で先に計算しておく (画面の側で計算するときは，画面が止まるので先読みしない)
 function prefetch(k) {
-  if (!stepList || k >= stepList.length) return;
-  setTimeout(() => {
-    const st = stepList[k], saved = { data: S.data, n: S.n, A: S.A, B: S.B, cmp: S.cmp, d: S.d, ctx: S.ctx };
-    try {
-      S.data = st.data || S.data; const g = getData(); S.ctx = g.ctx;
-      S.A = parseSpec(st.A); compute('A'); if (st.B) { S.B = parseSpec(st.B); compute('B'); }
-    } catch (e) { console.error(e); }
-    Object.assign(S, saved);
-  }, 2800);
+  if (!Pool.usable || !stepList || k >= stepList.length) return;
+  const st = stepList[k], ds = currentDS();
+  ds.kind = st.data || S.data; ds.n = st.n || S.n; ds.csv = null; ds.ref = st.ref || 'auto';
+  ds.dkey = [ds.kind, ds.n, ds.noise, ds.seed].join('|');
+  [st.A, st.B].forEach(t => { const spec = t && parseSpec(t); if (spec) obtain(order(spec, ds)).catch(() => {}); });
 }
 if (Q.has('steps') && STEPS[Q.get('steps')]) {
   stepList = STEPS[Q.get('steps')];
