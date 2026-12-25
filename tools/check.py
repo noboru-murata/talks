@@ -235,7 +235,9 @@ def check_topic_meta(root: Path, meta: dict, rep: Report) -> None:
         if pap is not None and not (isinstance(pap, dict) and (pap.get("url") or pap.get("doi"))):
             rep.error("meta.yml", "paper には url か doi を書く (例 paper: {doi: 10.xxxx/…, cite: 著者 (年) 題．誌名})")
     elif "related" in meta or "paper" in meta:
-        rep.warn("meta.yml", "related・paper は kind: intro / paper の主題で使う")
+        rep.warn("meta.yml", "related・paper は kind: intro の主題で使う")
+    if kind == "paper":
+        rep.warn("meta.yml", "kind: paper は kind: intro と同じ扱い (2026-12-25 にまとめた．元の論文は paper: に書く．intro に書き換えてよい)")
     for it in meta.get("items") or []:
         top = Path(item_file((it or {}).get("path", ""))).parts[:1]
         if top and EDITION_RE.fullmatch(top[0]):

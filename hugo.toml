@@ -8,9 +8,11 @@ title = "講演資料"
 theme = "oxq-pages"
 themesDir = "../ox-quarto/hugo/themes"
 publishDir = "docs"
-cleanDestinationDir = true   # static/ から消えたファイルを docs/ からも消す
 disablePathToLower = true
 disableKinds = ["taxonomy", "term", "rss", "sitemap", "404"]
+
+[build.cleanDestinationDir]   # static/ から消えたファイルを docs/ からも消す (Hugo 0.167 からこの書き方)
+enable = true
 
 [params]
 description = "村田 昇の講演のスライド・配布用 PDF・解説文・デモ"

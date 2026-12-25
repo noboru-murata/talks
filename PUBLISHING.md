@@ -278,7 +278,9 @@ talks と別のリポジトリ drafts に，中身をすべて合言葉で暗号
 **ユーザーの決定** (2026-12-07):
 
 - 一覧の頁の上の段は「学外での講演」(今までの主題．当日使ったものと小さな訂正だけ)，下の段は「研究紹介・論文解説」．
-- 下の段の 1 件は talks の主題 (`static/<id>/`．URL `…/talks/<id>/`)．`meta.yml` の `kind` が `intro` (研究紹介) か `paper` (論文解説)．
+- 下の段の 1 件は talks の主題 (`static/<id>/`．URL `…/talks/<id>/`)．`meta.yml` の `kind` が `intro`．
+  (2026-12-25 ユーザーの決定: 研究紹介と論文解説の区別をやめ，`kind: intro` 1 つにした．一覧に種類の札は出さない．
+  元の論文があれば `paper:` に書く (一覧の 2 行目と頁に「論文」)．前からの `kind: paper` は `intro` と同じに扱う (検査は書き換えを勧める警告))
 - いつも最新で，**版は作らない** (`make publish` だけ)．学内で使った日付や場 (授業名・模擬講義の行き先) は頁に出さない．QR コードは要らない．
 - 講演の後の加筆はここにする．もとの講演は `related: <講演の主題>` で指す (一覧と頁に「もとの講演」，講演の側に「拡張版」のボタンが出る)．
 - 一覧はどの段も最初の 6 件だけを出し，「さらに表示」で 6 件ずつ足す．15 件を超えた段には絞り込みの欄が出る (JavaScript が無ければ全件)．
@@ -289,9 +291,9 @@ talks と別のリポジトリ drafts に，中身をすべて合言葉で暗号
 ```yaml
 title: 機械学習と情報幾何 (拡張版)
 subtitle: 学習機械の推定を幾何学的に見る
-kind: intro                   # intro (研究紹介) / paper (論文解説)
+kind: intro                   # 研究紹介・論文解説 (2026-12-25 から intro だけ)
 related: information-geometry-ml   # もとの学外の講演 (任意)
-# paper: {doi: 10.xxxx/xxxx, cite: "著者 (年) 題．誌名"}   # 論文解説のとき (url: … でもよい)
+# paper: {doi: 10.xxxx/xxxx, cite: "著者 (年) 題．誌名"}   # 元の論文 (あれば．url: … でもよい)
 license: CC-BY-NC-4.0
 publish: {notes: false, figures_cleared: true}
 items:                        # 1 つ以上要る (path は <id>/ から見た相対パス)
@@ -317,12 +319,12 @@ items:                        # 1 つ以上要る (path は <id>/ から見た�
   talks の `static/<講演>-ext/` に写る (版は無い)．公開側の名前は `talk/<id>.html`，`talk/<id>-handout.pdf`，`report/<id>-companion.{html,pdf}`，
   デモは `demo/…` (ext/Makefile の PUB_FILES に足す)．講演の主題の部分 (talk/ の `PUB_FILES`) からは拡張版のファイルを外して `make publish` し直す．
   (前に用意した `make publish-ext` (talk/ から PUB_EXT_* で出す) も動くが，新しくは ext/ の形にする)
-- **一覧と頁の形** (2026-12-25 ユーザーの決定): 一覧の下の段は 1 項目 2 行．1 行目に題 (主題の頁へ)・札・副題と主な資料のボタン，
+- **一覧と頁の形** (2026-12-25 ユーザーの決定): 一覧の下の段は 1 項目 2 行．1 行目に題 (主題の頁へ)・副題と主な資料のボタン (種類の札は 2026-12-25 にやめた)，
   2 行目に小さく更新日・もとの講演・論文・「資料 N 件 (デモ n) は詳しい頁」．主な資料は items の最初の `slides` と最初の `report`
   (ボタンの名前は「スライド」「解説」)．ほかのものを出したいときは，その項目に `main: true` を書く (書いた項目だけが出る．ボタンの名前は label)．
   主題の頁 (詳しい頁) には全部の資料を種類ごとに並べる: スライド (slides・handout)，解説 (report・report-pdf)，デモ (demo．label の「デモ: 」は外す)，
   そのほか，関連 (もとの講演・論文)．
-- 検査 (check.py): `kind` は talk・intro・paper (と lectures の course・book)．intro・paper は items が要る．`paper` には url か doi．
+- 検査 (check.py): `kind` は talk・intro (と lectures の course・book．paper は intro と同じで警告)．intro は items が要る．`paper` には url か doi．
   `related` の主題が公開側に無ければ警告．
 
 ## 12. 一覧に載せない主題 (限定公開．2026-12-10)
