@@ -1,16 +1,17 @@
 # 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
-title: CONDENSATION アルゴリズム
-subtitle: 条件付き密度の伝播による変形体の追跡と粒子フィルタ
+title: 培養細胞のタイムラプス画像の追跡
+subtitle: Kalman フィルタによる核の追跡と CONDENSATION による輪郭の推定
 kind: intro
 listed: false
 lang: ja
 authors:
 - name: 村田 昇
   affiliation: 早稲田大学
-abstract: 'Isard と Blake の CONDENSATION アルゴリズム (条件付き密度の伝播) を，状態空間モデルの Bayes フィルタと データ集合による確率分布の表現から解説し，1 次元の位置から変形体の輪郭までの追跡と，培養細胞のタイムラプス画像の追跡への応用を示す．
+abstract: '培養細胞のタイムラプス画像の中で，個々の細胞の位置と輪郭の時系列を推定する方法を述べる． 1 段目は視野の全部の核を Kalman フィルタで同時に追い，2 段目は核を中心に切り出した画像から CONDENSATION (粒子フィルタ) で輪郭を推定する． 正解の分かる模擬の画像系列で確かめ，残る課題と研究課題を整理する．
 
   '
 license: CC-BY-NC-4.0
+ai_assisted: true
 publish:
   notes: false
   figures_cleared: true
@@ -28,28 +29,10 @@ items:
   path: report/condensation-companion.pdf
   label: 解説 (PDF)
 - kind: demo
-  path: demo/story1d.html
-  label: 'デモ: 1 次元の位置'
-- kind: demo
-  path: demo/story2d.html
-  label: 'デモ: 2 次元の位置'
-- kind: demo
-  path: demo/story4d.html
-  label: 'デモ: 位置と速度'
-- kind: demo
-  path: demo/storypoly.html
-  label: 'デモ: 変形体を囲む折れ線'
-- kind: demo
-  path: demo/cell.html
-  label: 'デモ: 変形体の追跡'
-- kind: demo
   path: demo/seg.html
-  label: 'デモ: 培養細胞の追跡'
+  label: 'デモ: 核の追跡'
 - kind: demo
   path: demo/contour.html
   label: 'デモ: 切り出した画像での輪郭の推定'
-- kind: demo
-  path: demo/pf1d.html
-  label: 'デモ: Kalman フィルタとの比較'
 id: condensation
-updated: 2026-12-21
+updated: 2026-12-26

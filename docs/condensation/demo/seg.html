@@ -26,8 +26,8 @@
    セグメンテーションの誤りを予定どおりに起こす: 欠落 (対象が検出されない)，結合 (隣の領域と 1 つになる)，分裂 (対象が 2 つに分かれる)．
    比べる追跡:
      素朴な対応付け: 前フレームで選んだ領域と最も重なる領域を選ぶ (重ならなければ重心が最も近い領域)．
-     CONDENSATION (2026-12-21 から 1 段目: 核の追跡): 状態 = 核の中心 c と速度 g．状態遷移は等速度＋拡散．
-       尤度 = 核のセグメンテーションの領域の重心 (検出した核) までの距離 (Gauss，σ = 7)．ラベルの番号は使わない．
+     Kalman フィルタ + 最近傍 (2026-12-26 から．前は CONDENSATION): 状態 = 核の中心 c と速度 g．状態遷移は等速度＋拡散．
+       観測 = 予測に最も近い核の重心 (ゲートの中にあるとき)．ラベルの番号は使わない．
      セグメンテーションは細胞と核の 2 つ (表示は細胞を淡く，核を明るく)．素朴な対応付けも核の領域で行う．
    URL: ?embed&mode=raw (左に模擬の位相差顕微鏡画像，右にセグメンテーションの結果．&only で顕微鏡像だけ)，?still&step=k (12 模擬の顕微鏡像 / 13 顕微鏡像とセグメンテーションの結果 (上下)，1 前処理の結果 / 2 タイムラプス / 3 誤りの 4 例 / 4 状態 / 5 尤度 / 6 比較 (上下) / 7 時系列 / 8 不規則な形状 / 9 形状の力学 / 10 真の分裂 / 11 2 つ目の対象 (接触と真の分裂) の粒子)，?scene=n (既定 2)，?div=t (2 つ目の対象の分裂の時刻，既定 40)，?embed&mode=track&tt=k&hold (フレーム k で止める)，?embed&mode=track，?embed (頁送り)． */
 (function(){
@@ -200,16 +200,43 @@ function runPF(k,seed){ var out=[], R=S.rng(seed), c0=nucC(k,0), ps=[];   // 状
     var m={cx:0,cy:0,a:RN,b:RN,th:0}; post.forEach(function(p){ m.cx+=p.cx/N; m.cy+=p.cy/N; });
     out.push({post:post, mean:m, ess:S.ess(h.w)}); }
   out[0].mean={cx:c0[0],cy:c0[1],a:RN,b:RN,th:0}; return out; }
-var PF=runPF(0,77);
+// ---- Kalman フィルタ + 最近傍 (2026-12-26．1 段目の方法．前の CONDENSATION (上の runPF) は比較の評価 ../code/eval-tracking.js にだけ使う) ----
+// 状態 (c, g) と揺らぎ SG，SX は runPF と同じ．x と y は独立で共分散も同じなので，2×2 の共分散 (a, b; b, d) 1 つで済む．
+// 対応付け: 予測に最も近い核を，予測からの距離がゲートの中 (距離² ≤ GATE·s，s は観測の予測分散．カイ 2 乗 (自由度 2) の 90%) なら観測とする．無ければ予測だけで進む．
+var OBSR=+(qp.get('r')||1), GATE=+(qp.get('gate')||4.61);
+function runKF(k){ var c0=nucC(k,0), c1=nucC(k,1), m=[c0[0],c0[1],c1[0]-c0[0],c1[1]-c0[1]], a=9, b=0, d=2.25, out=[];
+  function put(pred,s,sel){ out.push({mean:{cx:m[0],cy:m[1],a:RN,b:RN,th:0}, v:[m[2],m[3]], pred:pred, gate:s?Math.sqrt(GATE*s):0, sel:sel}); }
+  put(c0,0,c0);
+  for (var t=1;t<=T;t++){ m=[m[0]+m[2],m[1]+m[3],m[2],m[3]]; var d2=d+SG*SG, b2=b+d2; a=a+2*b+d2+SX*SX; b=b2; d=d2;
+    var s=a+OBSR*OBSR, best=null, bd=1e9, pred=[m[0],m[1]]; centroids(t).forEach(function(q){ var v=(Math.pow(q[0]-m[0],2)+Math.pow(q[1]-m[1],2))/s; if (v<bd){ bd=v; best=q; } });
+    if (best && bd<GATE){ var k1=a/s, k2=b/s, x=best[0]-m[0], y=best[1]-m[1]; m=[m[0]+k1*x,m[1]+k1*y,m[2]+k2*x,m[3]+k2*y]; d-=k2*b; b-=k1*b; a-=k1*a; } else best=null;
+    put(pred,s,best); }
+  return out; }
+// 全部の核を同時に追う (排他付き．2026-12-26．1 段目の本体): 核ごとに 1 つの Kalman フィルタを置き，ゲートの中の (追跡，核) の組を，観測の尤度の高い順に 1 対 1 で選ぶ．
+// どの追跡にも使われなかった核は新しい追跡にする (視野に入る，分裂)．MAXMISS フレームを超えて続けて欠けた追跡は終える．
+var MAXMISS=+(qp.get('miss')||6);
+function runAll(D){ var TR=[]; function mk(q,t){ var x={m:[q[0],q[1],0,0], a:OBSR*OBSR, b:0, d:36, miss:0, end:null, h:{}}; put(x,t,[q[0],q[1]],q); TR.push(x); }
+  function put(x,t,pred,sel){ x.h[t]={mean:{cx:x.m[0],cy:x.m[1],a:RN,b:RN,th:0}, v:[x.m[2],x.m[3]], pred:pred, gate:x.s?Math.sqrt(GATE*x.s):0, sel:sel}; }
+  D(0).forEach(function(q){ mk(q,0); });
+  for (var t=1;t<=T;t++){ var L=TR.filter(function(x){ return x.end===null; }), C=D(t), P=[], used={};
+    L.forEach(function(x){ var m=x.m, d2=x.d+SG*SG, b2=x.b+d2; x.m=[m[0]+m[2],m[1]+m[3],m[2],m[3]]; x.a=x.a+2*x.b+d2+SX*SX; x.b=b2; x.d=d2; x.s=x.a+OBSR*OBSR; x.q=null; x.pr=[x.m[0],x.m[1]];
+      C.forEach(function(q,j){ var v=(Math.pow(q[0]-x.m[0],2)+Math.pow(q[1]-x.m[1],2))/x.s; if (v<GATE) P.push([v+2*Math.log(x.s),x,j]); }); });
+    P.sort(function(u,w){ return u[0]-w[0]; }).forEach(function(p){ if (p[1].q===null && !used[p[2]]){ p[1].q=p[2]; used[p[2]]=1; } });
+    L.forEach(function(x){ var q=null; if (x.q!==null){ q=C[x.q]; var k1=x.a/x.s, k2=x.b/x.s, X0=q[0]-x.m[0], Y0=q[1]-x.m[1]; x.m=[x.m[0]+k1*X0,x.m[1]+k1*Y0,x.m[2]+k2*X0,x.m[3]+k2*Y0]; x.d-=k2*x.b; x.b-=k1*x.b; x.a-=k1*x.a; x.miss=0; }
+      else if (++x.miss>MAXMISS){ x.end=t; return; } put(x,t,x.pr,q); });
+    C.forEach(function(q,j){ if (!used[j]) mk(q,t); }); }
+  return TR; }
+function trackOf(TR,c,t){ var b=null, bd=1e9; TR.forEach(function(x){ if (!x.h[t]) return; var d=Math.hypot(x.h[t].mean.cx-c[0],x.h[t].mean.cy-c[1]); if (d<bd){ bd=d; b=x; } }); return b; }
+var ALL=runAll(centroids), KF=trackOf(ALL,nucC(0,0),0).h;
 // ---- 2 つ目の対象: 途中で分裂する細胞 (DIV.k)．分裂の後は 2 つの娘細胞のどちらに近いかで測る ----
 function truth2(t){ return t<=DIV.t ? [nucC(DIV.k,t)] : [nucC(DIV.d[0],t), nucC(DIV.d[1],t)]; }
-var naive2=runNaive(DIV.k), PF2=runPF(DIV.k,78);
+var naive2=runNaive(DIV.k), KF2=trackOf(ALL,nucC(DIV.k,0),0).h, ALONE2=runKF(DIV.k);
 function nearest(c,t){ var tr=truth2(t), m=1e9; tr.forEach(function(q){ m=Math.min(m,Math.hypot(c[0]-q[0],c[1]-q[1])); }); return m; }
 function errN2(t){ return nearest(naive2[t].c,t); }
-function errP2(t){ var m=PF2[t].mean; return nearest([m.cx,m.cy],t); }
-function split2(t){ if (t<=DIV.t) return null; var tr=truth2(t), a=0; PF2[t].post.forEach(function(p){ var da=Math.hypot(p.cx-tr[0][0],p.cy-tr[0][1]), db=Math.hypot(p.cx-tr[1][0],p.cy-tr[1][1]); if (da<db) a++; }); return a/N; }
+function errA2(t){ var m=ALONE2[t].mean; return nearest([m.cx,m.cy],t); }
+function errK2(t){ var m=KF2[t].mean; return nearest([m.cx,m.cy],t); }
 function errN(t){ var c=nucC(0,t); return Math.hypot(naive[t].c[0]-c[0],naive[t].c[1]-c[1]); }
-function errP(t){ var c=nucC(0,t), m=PF[t].mean; return Math.hypot(m.cx-c[0],m.cy-c[1]); }
+function errK(t){ var c=nucC(0,t), m=KF[t].mean; return Math.hypot(m.cx-c[0],m.cy-c[1]); }
 // ---- 描画 ----
 var off=document.createElement('canvas'); off.width=W; off.height=H;
 function segImage(t){ var sg=seg(t), og=off.getContext('2d'), id=og.createImageData(W,H), D=id.data, tmp=document.createElement('canvas').getContext('2d');
@@ -277,10 +304,12 @@ function trueOutline(v,t,k,col){ if (k==null) k=0; if (k===DIV.k && t>DIV.t){ DI
   for (var q=0;q<=72;q++){ var phi=2*Math.PI*q/72, r=s.w(phi), u=s.a*r*Math.cos(phi), w=s.b*r*Math.sin(phi), a=X(v,s.c[0]+u*ct-w*st,s.c[1]+u*st+w*ct); g.lineTo(a[0],a[1]); } g.stroke(); g.restore(); }
 function naiveDraw(v,t,data,rgb){ var n=(data||naive)[t]; rgb=rgb||'255,140,40'; S.clip(g,v,function(){ g.fillStyle='rgba('+rgb+',0.55)'; n.px.forEach(function(i){ var a=X(v,i%W,(i/W)|0); g.fillRect(a[0],a[1],v.s,v.s); });
   var a=X(v,n.c[0],n.c[1]); g.fillStyle='rgb('+rgb+')'; g.strokeStyle='#fff'; g.lineWidth=1.5; g.beginPath(); g.arc(a[0],a[1],5,0,7); g.fill(); g.stroke(); }); }
-function pfDraw(v,t,cloud,data,col,cloudCol){ var F=data||PF; col=col||'#2bd38f'; S.clip(g,v,function(){ if (cloud!==false) F[t].post.forEach(function(p,i){ if (i%2===0){ var a=X(v,p.cx,p.cy); g.fillStyle=cloudCol||'rgba(255,255,255,0.35)'; g.fillRect(a[0]-1.2,a[1]-1.2,2.4,2.4); } });
-  ellipse(v,F[t].mean,col,3); var a=X(v,F[t].mean.cx,F[t].mean.cy); g.fillStyle=col; g.beginPath(); g.arc(a[0],a[1],4,0,7); g.fill(); }); }
-var COL2='#ff5ad2', RGB2='170,110,255';   // 2 つ目の対象: 真の輪郭と CONDENSATION の色，素朴な対応付けの色
-function evName(t){ return inEv('miss',t)?'欠落':inEv('merge',t)?'結合':inEv('split',t)?'分裂':''; }
+function kfDraw(v,t,data,col,plain){ var F=(data||KF)[t]; col=col||'#2bd38f'; S.clip(g,v,function(){
+  if (!plain && F.gate){ var p=X(v,F.pred[0],F.pred[1]); S.circle(g,p[0],p[1],F.gate*v.s,'rgba(255,255,255,0.75)',1.4,[4,3]); }
+  ellipse(v,F.mean,col,3); var a=X(v,F.mean.cx,F.mean.cy); g.fillStyle=col; g.beginPath(); g.arc(a[0],a[1],4,0,7); g.fill(); }); }
+function othersDraw(v,t){ S.clip(g,v,function(){ ALL.forEach(function(x){ var F=x.h[t]; if (!F||F===KF[t]||F===KF2[t]) return; var a=X(v,F.mean.cx,F.mean.cy); S.circle(g,a[0],a[1],RN*v.s+1.5,'rgba(255,255,255,0.9)',1.6); }); }); }   // ほかの追跡
+var COL2='#ff5ad2', RGB2='170,110,255';   // 2 つ目の対象: 真の輪郭と Kalman フィルタの色，素朴な対応付けの色
+function evName(t){ return inEv('miss',t)?'欠落':inEv('merge',t)?'結合':inEv('split',t)?'核の割れ':''; }
 var FULL={x:10,y:30,w:420,h:420,cx:210,cy:210,s:1};
 function zoomAt(t,s){ var c=OBJ[0].path[t]; return {x:10,y:30,w:420,h:420,cx:c[0],cy:c[1],s:s||2.2}; }
 var T0=+(qp.get('t')||12);
@@ -289,7 +318,7 @@ function plotErr(box,tmax,second){ g.strokeStyle='#ccc'; g.lineWidth=1; g.stroke
   if (!second) [['miss','rgba(120,120,120,0.25)'],['merge','rgba(80,120,240,0.2)'],['split','rgba(220,80,160,0.2)']].forEach(function(z){ EV[z[0]].forEach(function(t){ g.fillStyle=z[1]; g.fillRect(X_(t-0.5),box.y,box.w/T,box.h); }); });
   else { g.fillStyle='rgba(80,120,240,0.2)'; g.fillRect(X_(CONTACT[0]-0.5),box.y,box.w*(CONTACT[1]-CONTACT[0]+1)/T,box.h);
     g.strokeStyle='rgba(220,40,140,0.9)'; g.lineWidth=2; g.setLineDash([4,3]); g.beginPath(); g.moveTo(X_(DIV.t+0.5),box.y); g.lineTo(X_(DIV.t+0.5),box.y+box.h); g.stroke(); g.setLineDash([]); }
-  (second?[[errN2,'#8a5cff'],[errP2,COL2]]:[[errN,'#ff8c28'],[errP,'#2bb38f']]).forEach(function(z){ g.strokeStyle=z[1]; g.lineWidth=2; g.beginPath(); for (var t=0;t<=tmax;t++) g.lineTo(X_(t),Y_(z[0](t))); g.stroke(); });
+  (second?[[errN2,'#8a5cff'],[errK2,COL2]]:[[errN,'#ff8c28'],[errK,'#2bb38f']]).forEach(function(z){ g.strokeStyle=z[1]; g.lineWidth=2; g.beginPath(); for (var t=0;t<=tmax;t++) g.lineTo(X_(t),Y_(z[0](t))); g.stroke(); });
   g.fillStyle='#666'; g.font='12px sans-serif'; g.fillText(ym,box.x-26,box.y+10); g.fillText('0',box.x-12,box.y+box.h); g.fillText('フレーム',box.x+box.w-48,box.y+box.h+16); }
 function draw(step){
   S.resize(g,560,470); var t=T0;
@@ -307,41 +336,40 @@ function draw(step){
     ex.forEach(function(e,i){ var v={x:(i%2)*282,y:(i>>1)*237,w:278,h:233,cx:OBJ[0].path[e[0]][0],cy:OBJ[0].path[e[0]][1],s:2.0};
       drawSeg(v,e[0]); S.clip(g,v,function(){ trueOutline(v,e[0]); }); S.tag(g,e[1]+' (フレーム '+e[0]+')',v.x+8,v.y+20,'#222',13); }); break; }
   case 4: { var v=zoomAt(t,2.6); drawSeg(v,t); S.caption(g,'状態: 核の中心と速度');
-    var p=PF[t].mean, vel=PF[t].post.reduce(function(s,q){ return [s[0]+q.gx/N,s[1]+q.gy/N]; },[0,0]);
-    S.clip(g,v,function(){ trueOutline(v,t); PF[t].post.forEach(function(q,i){ if (i%2) return; var a=X(v,q.cx,q.cy); g.fillStyle='rgba(255,255,255,0.45)'; g.fillRect(a[0]-1.5,a[1]-1.5,3,3); });
-      var a=X(v,p.cx,p.cy); S.circle(g,a[0],a[1],RN*v.s,'#2bd38f',2.5); g.fillStyle='#2bd38f'; g.beginPath(); g.arc(a[0],a[1],4,0,7); g.fill();
+    var p=KF[t].mean, vel=KF[t].v;
+    S.clip(g,v,function(){ trueOutline(v,t); var a=X(v,p.cx,p.cy); S.circle(g,a[0],a[1],RN*v.s,'#2bd38f',2.5); g.fillStyle='#2bd38f'; g.beginPath(); g.arc(a[0],a[1],4,0,7); g.fill();
       S.arrow(g,a[0],a[1],a[0]+vel[0]*v.s*1.5,a[1]+vel[1]*v.s*1.5,'#ffe650',2.5);
       S.mtext(g,'c',a[0]-18,a[1]+18,16,'#2bd38f'); S.mtext(g,'g',a[0]+vel[0]*v.s*1.5+6,a[1]+vel[1]*v.s*1.5,16,'#ffe650'); });
-    S.legend(g,[{kind:'line',col:'#2bd38f',label:'核 (平均)'},{kind:'o',rgb:'200,200,200',a:0.8,col:'#ccc',label:'粒子'},{kind:'line',col:'#ffe650',label:'速度 (1.5 倍)'}],440,60);
-    g.fillStyle='#444'; g.font='13px sans-serif'; ['核は丸く','大きさが全て','同じなので，','形は状態に','含めない'].forEach(function(s2,i){ g.fillText(s2,440,150+20*i); }); break; }
-  case 5: { var v=zoomAt(t,2.6), p=PF[t].mean, D=centroids(t); drawSeg(v,t); S.caption(g,'重みの計算: 検出した核までの距離');
-    S.clip(g,v,function(){ PF[t-1].prior.forEach(function(q,i){ if (i%2) return; var a=X(v,q.cx,q.cy), dd=1e9; D.forEach(function(d){ dd=Math.min(dd,Math.hypot(q.cx-d[0],q.cy-d[1])); }); var w=Math.exp(-dd*dd/(2*SD*SD));
-        S.dot(g,a[0],a[1],1.5+4*w,w>0.3?'43,211,143':'160,160,160',0.55); });
-      D.forEach(function(d){ var a=X(v,d[0],d[1]); S.circle(g,a[0],a[1],SD*v.s,'rgba(255,255,255,0.85)',1.4,[4,3]); S.circle(g,a[0],a[1],2*SD*v.s,'rgba(255,255,255,0.5)',1.2,[2,4]); S.cross(g,a[0],a[1],7,'#fff',3); }); });
-    S.legend(g,[{kind:'x',col:'#888',label:'検出した核'},{kind:'ring',col:'#aaa',label:'σ = '+SD+', 2σ'},{kind:'o',rgb:'43,211,143',a:0.8,col:'#2bd38f',label:'粒子 (大: 重い)'}],440,60);
-    g.fillStyle='#444'; g.font='13px sans-serif'; ['近くに核が','あるほど重い','','ラベルの番号は','使わない','','核が無いと','どの粒子も','同じ重み (下限)'].forEach(function(s2,i){ g.fillText(s2,440,150+20*i); }); break; }
+    S.legend(g,[{kind:'line',col:'#2bd38f',label:'核 (推定)'},{kind:'line',col:'#ffe650',label:'速度 (1.5 倍)'}],440,60);
+    g.fillStyle='#444'; g.font='13px sans-serif'; ['核は丸く','大きさが全て','同じなので，','形は状態に','含めない'].forEach(function(s2,i){ g.fillText(s2,440,130+20*i); }); break; }
+  case 5: { t=+(qp.get('t')||29); var v=zoomAt(t,2.6), F=KF[t], q=KF[t-1].mean; drawSeg(v,t); S.caption(g,'予測と対応付け (フレーム '+(t-1)+' → '+t+')');
+    S.clip(g,v,function(){ var a0=X(v,q.cx,q.cy), a1=X(v,F.pred[0],F.pred[1]); S.circle(g,a1[0],a1[1],F.gate*v.s,'rgba(255,255,255,0.9)',2,[6,4]);
+      S.circle(g,a0[0],a0[1],RN*v.s,'rgba(43,211,143,0.6)',1.8,[4,3]); S.arrow(g,a0[0],a0[1],a1[0],a1[1],'#ffe650',2.5); g.fillStyle='#ffe650'; g.beginPath(); g.arc(a1[0],a1[1],5,0,7); g.fill();
+      centroids(t).forEach(function(d){ var a=X(v,d[0],d[1]), on=F.sel&&d[0]===F.sel[0]&&d[1]===F.sel[1]; S.cross(g,a[0],a[1],8,on?'#fff':'#ff8a5c',3.2); }); });
+    S.legend(g,[{kind:'line',col:'#ffe650',label:'予測'},{kind:'ring',col:'#aaa',label:'ゲート (90%)'},{kind:'x',col:'#888',label:'使う核'},{kind:'x',col:'#ff8a5c',label:'別の追跡が使う'}],440,60);
+    g.fillStyle='#444'; g.font='13px sans-serif'; ['ゲートの中の核と','1 対 1 に対応','(排他)','','無ければ予測','だけで進む','(ゲートは広がる)'].forEach(function(s2,i){ g.fillText(s2,440,170+20*i); }); break; }
   case 6: { S.resize(g,560,640); var tc=+(qp.get('tc')||24);
     [0,1].forEach(function(i){ var c=OBJ[0].path[tc], v={x:0,y:i===0?0:328,w:560,h:312,cx:210,cy:210,s:0.74}; drawSeg(v,tc);
-      S.clip(g,v,function(){ trueOutline(v,tc); }); if (i===0) naiveDraw(v,tc); else pfDraw(v,tc);
-      S.tag(g,i===0?'素朴な対応付け':'CONDENSATION',v.x+10,v.y+22,i===0?'#e06a10':'#1a9a6a');
-      S.tag(g,'誤差 '+(i===0?errN(tc):errP(tc)).toFixed(0)+' 画素',v.x+v.w-120,v.y+v.h-12,'#333',13); }); break; }
+      S.clip(g,v,function(){ trueOutline(v,tc); }); if (i===0) naiveDraw(v,tc); else kfDraw(v,tc);
+      S.tag(g,i===0?'素朴な対応付け':'Kalman フィルタ',v.x+10,v.y+22,i===0?'#e06a10':'#1a9a6a');
+      S.tag(g,'誤差 '+(i===0?errN(tc):errK(tc)).toFixed(0)+' 画素',v.x+v.w-120,v.y+v.h-12,'#333',13); }); break; }
   case 7: { S.caption(g,'対象の中心の誤差 (画素)');
     plotErr({x:40,y:50,w:500,h:330},T);
-    g.font='13px sans-serif'; g.fillStyle='#e06a10'; g.fillText('━ 素朴な対応付け',40,420); g.fillStyle='#1a9a6a'; g.fillText('━ CONDENSATION',190,420);
-    [['rgba(120,120,120,0.5)','欠落'],['rgba(80,120,240,0.45)','結合'],['rgba(220,80,160,0.45)','分裂']].forEach(function(z,i){ g.fillStyle=z[0]; g.fillRect(340+i*65,409,14,14); g.fillStyle='#444'; g.fillText(z[1],358+i*65,420); });
+    g.font='13px sans-serif'; g.fillStyle='#e06a10'; g.fillText('━ 素朴な対応付け',40,420); g.fillStyle='#1a9a6a'; g.fillText('━ Kalman フィルタ',190,420);
+    [['rgba(120,120,120,0.5)','欠落'],['rgba(80,120,240,0.45)','結合'],['rgba(220,80,160,0.45)','核の割れ']].forEach(function(z,i){ g.fillStyle=z[0]; g.fillRect(340+i*65,409,14,14); g.fillStyle='#444'; g.fillText(z[1],358+i*65,420); });
     break; }
   case 10: { // 真の分裂: 丸くなってから 2 つの娘細胞に分かれる (追跡の対象ではない細胞)
     var kd=DIV.k, ts=[DIV.t-3,DIV.t,DIV.t+1,DIV.t+6];
     function ctr(tt){ if (tt<=DIV.t) return OBJ[kd].path[tt]; var p=OBJ[DIV.d[0]].path[tt], q=OBJ[DIV.d[1]].path[tt]; return [(p[0]+q[0])/2,(p[1]+q[1])/2]; }
     ts.forEach(function(tt,i){ var cc=ctr(tt), v={x:(i%2)*282,y:(i>>1)*237,w:278,h:233,cx:cc[0],cy:cc[1],s:1.7};
       drawSeg(v,tt); S.tag(g,['分裂の前','丸くなる','分裂','娘細胞'][i]+' (フレーム '+tt+')',v.x+8,v.y+20,'#222',13); }); break; }
-  case 11: { // 2 つ目の対象 (難しい場面): 接触して 1 つのラベルになり，その後に真の分裂をする．CONDENSATION の粒子
-    var ts=[CONTACT[0]+5, DIV.t-1, DIV.t+2, DIV.t+10], lab=['接着: 核は 2 つに分かれて見える','浮き上がり: 核が見えない','分裂: 粒子は接着した相手の核に','娘細胞は追われない'];
+  case 11: { // 2 つ目の対象 (難しい場面): 接着の後の真の分裂．上: 対象だけを追う場合，下: 全部の核を追い，1 つの核を 2 つの追跡で使わない場合 (排他)
+    var ts=[DIV.t+2, DIV.t+10];
     function ctr2(tt){ var tr=truth2(tt); return tr.length===1?tr[0]:[(tr[0][0]+tr[1][0])/2,(tr[0][1]+tr[1][1])/2]; }
-    ts.forEach(function(tt,i){ var cc=ctr2(tt), v={x:(i%2)*282,y:(i>>1)*237,w:278,h:233,cx:cc[0],cy:cc[1]-10,s:1.25};
-      drawSeg(v,tt); S.clip(g,v,function(){ trueOutline(v,tt,DIV.k,'rgba(120,230,255,0.95)'); }); pfDraw(v,tt,true,PF2,COL2,'rgba(255,190,240,0.35)');
-      S.tag(g,lab[i]+' (フレーム '+tt+')',v.x+8,v.y+20,'#222',13);
-      S.tag(g,'誤差 '+errP2(tt).toFixed(0)+' 画素',v.x+8,v.y+v.h-10,'#a0186e',13); }); break; }
+    [0,1].forEach(function(row){ ts.forEach(function(tt,i){ var cc=ctr2(tt), v={x:i*282,y:row*237,w:278,h:233,cx:cc[0],cy:cc[1]+(row===0?16:16),s:row===0&&i===1?0.95:1.25};
+      drawSeg(v,tt); S.clip(g,v,function(){ trueOutline(v,tt,DIV.k,'rgba(120,230,255,0.95)'); }); if (row===1) othersDraw(v,tt); kfDraw(v,tt,row===0?ALONE2:KF2,COL2);
+      S.tag(g,(row===0?'単独':'排他あり')+' (フレーム '+tt+')',v.x+8,v.y+20,'#222',13);
+      S.tag(g,'誤差 '+(row===0?errA2(tt):errK2(tt)).toFixed(0)+' 画素',v.x+8,v.y+v.h-10,'#a0186e',13); }); }); break; }
   case 12: { // 模擬の顕微鏡像 (セグメンテーションの前)
     drawRaw(FULL,t); S.caption(g,'模擬の位相差顕微鏡画像 (フレーム '+t+'，'+clock(t)+')');
     g.fillStyle='#444'; g.font='13px sans-serif'; ['微分干渉像に似せた','灰色の像．','厚みの勾配が','明暗になる','','セグメンテーションの','前の画像'].forEach(function(s,i){ g.fillText(s,440,60+20*i); }); break; }
@@ -351,6 +379,16 @@ function draw(step){
     [0,1].forEach(function(i){ var v={x:0,y:i===0?0:328,w:560,h:312,cx:210,cy:cy0,s:560/420}; if (i===0) drawRaw(v,tc); else drawSeg(v,tc); S.clip(g,v,function(){ trueOutline(v,tc); });
       S.tag(g,i===0?'位相差顕微鏡画像 (模擬)':'細胞と核のセグメンテーション',v.x+10,v.y+22,'#222'); });
     S.tag(g,'フレーム '+tc+' ('+clock(tc)+')',400,330+290,'#333',13); break; }
+  case 14: { // 粒子フィルタ (σ = 3)，Kalman フィルタ (単独)，Kalman フィルタ (全部の核．排他あり) の比較 (2026-12-26．../code/eval-tracking.js kf で計算した値．配置 9–16，欠落の始まり 39 通り，粒子フィルタは乱数 4 通りずつ)
+    var LOST=[['視野の細胞が十数個 (模擬データと同じ)',[[0,0,0,0,2,13,35],[0,0,0,0,0,12,38],[0,0,0,0,0,0,0]]],['さらに 20 個を足した場合',[[0,1,7,20,39,61,79],[0,0,0,15,38,62,86],[0,0,0,0,0,0,0]]]],
+      CL=[['#e0862a','粒子フィルタ (単独)'],['#3b5fd8','Kalman (単独)'],['#1a9a6a','Kalman (排他あり)']];
+    S.caption(g,'欠落の長さと，対象を見失う割合 (%)');
+    LOST.forEach(function(P,i){ var b={x:44,y:52+i*196,w:500,h:140}; g.fillStyle='#fff'; g.fillRect(b.x,b.y,b.w,b.h); var XX=function(L){ return b.x+b.w*(L+0.5)/7; }, YY=function(v){ return b.y+b.h-b.h*v/100; };
+      g.font='11px sans-serif'; [0,50,100].forEach(function(v){ g.strokeStyle='#e4e4e4'; g.lineWidth=1; g.beginPath(); g.moveTo(b.x,YY(v)); g.lineTo(b.x+b.w,YY(v)); g.stroke(); g.fillStyle='#666'; g.fillText(v,b.x-24,YY(v)+4); });
+      for (var L=0;L<7;L++) g.fillText(L,XX(L)-3,b.y+b.h+14); g.fillText('欠落 (フレーム)',b.x+b.w-82,b.y+b.h+27); g.strokeStyle='#bbb'; g.strokeRect(b.x,b.y,b.w,b.h);
+      g.fillStyle='#333'; g.font='13px sans-serif'; g.fillText(P[0],b.x+2,b.y-7);
+      P[1].forEach(function(D,j){ g.strokeStyle=CL[j][0]; g.fillStyle=CL[j][0]; g.lineWidth=2.6; g.beginPath(); D.forEach(function(v,L){ g.lineTo(XX(L),YY(v)); }); g.stroke(); D.forEach(function(v,L){ g.beginPath(); g.arc(XX(L),YY(v),3.2,0,7); g.fill(); }); }); });
+    g.font='13px sans-serif'; CL.forEach(function(c,j){ g.fillStyle=c[0]; g.fillRect(44+j*170,444,16,5); g.fillStyle='#333'; g.fillText(c[1],66+j*170,452); }); break; }
   case 8: { // 不規則な形状: 細長い突起を少数の制御点では近似できない
     S.resize(g,560,470); g.fillStyle='#12141c'; g.fillRect(10,30,420,420); g.strokeStyle='#333'; g.lineWidth=2; g.strokeRect(10,30,420,420);
     S.caption(g,'不規則な形状と制御点の数');
@@ -377,10 +415,10 @@ function draw(step){
     g.fillStyle='#444'; g.font='13px sans-serif'; ['突起の向きに','移動するという','モデルによる','予測'].forEach(function(s,i){ g.fillText(s,440,150+20*i); }); break; }
   }
 }
-window.__seg={thumb:function(kind,t){ S.resize(g,470,470); var v={x:0,y:0,w:470,h:470,cx:210,cy:210,s:470/420};
+window.__seg={EV:EV, centroids:centroids, clear:function(){ nsegs={}; cents={}; segs={}; }, runPF:runPF, nucC:nucC, nearest:nearest, DIV:DIV, T:T, errN:errN, thumb:function(kind,t){ S.resize(g,470,470); var v={x:0,y:0,w:470,h:470,cx:210,cy:210,s:470/420};
     if (kind==='raw') drawRaw(v,t); else drawSeg(v,t);
-    if (kind==='track'){ S.clip(g,v,function(){ [[PF,'#2bd38f'],[PF2,COL2]].forEach(function(z){ g.strokeStyle=z[1]; g.lineWidth=2.5; g.setLineDash([]); g.beginPath(); for (var u=0;u<=t;u++){ var a=X(v,z[0][u].mean.cx,z[0][u].mean.cy); g.lineTo(a[0],a[1]); } g.stroke(); }); });
-      pfDraw(v,t,false); pfDraw(v,t,false,PF2,COL2); } },dbg:function(t){ var c=truth2(t)[0], L=seg(t).L, cnt={}; for (var y=-25;y<=25;y++) for (var x=-25;x<=25;x++){ var X=Math.round(c[0]+x), Y=Math.round(c[1]+y); if (X<0||Y<0||X>=W||Y>=H) continue; var l=L[Y*W+X]; cnt[l]=(cnt[l]||0)+1; } return JSON.stringify(cnt)+' mate@'+OBJ[DIV.mate].path[t].map(Math.round)+' t2@'+c.map(Math.round); },rawAt:function(t){ S.resize(g,560,470); drawRaw({x:0,y:0,w:470,h:470,cx:210,cy:210,s:470/420},t); g.fillStyle='rgba(255,255,255,0.92)'; g.font='bold 18px sans-serif'; g.fillText(clock(t),395,24); },errN2:errN2,errP2:errP2,split2:split2,errN:errN,errP:errP,T:T,DIV:DIV,n:function(){ return OBJ.length; },md:function(t){ var c=OBJ[0].path[t], m=1e9; for (var k=1;k<OBJ.length;k++){ if (!alive(k,t)) continue; var d=Math.hypot(OBJ[k].path[t][0]-c[0],OBJ[k].path[t][1]-c[1]); if (d<m) m=d; } return m; }};
+    if (kind==='track'){ S.clip(g,v,function(){ [[KF,'#2bd38f'],[KF2,COL2]].forEach(function(z){ g.strokeStyle=z[1]; g.lineWidth=2.5; g.setLineDash([]); g.beginPath(); for (var u=0;u<=t;u++){ var a=X(v,z[0][u].mean.cx,z[0][u].mean.cy); g.lineTo(a[0],a[1]); } g.stroke(); }); });
+      kfDraw(v,t,null,null,true); kfDraw(v,t,KF2,COL2,true); } },dbg:function(t){ var c=truth2(t)[0], L=seg(t).L, cnt={}; for (var y=-25;y<=25;y++) for (var x=-25;x<=25;x++){ var X=Math.round(c[0]+x), Y=Math.round(c[1]+y); if (X<0||Y<0||X>=W||Y>=H) continue; var l=L[Y*W+X]; cnt[l]=(cnt[l]||0)+1; } return JSON.stringify(cnt)+' mate@'+OBJ[DIV.mate].path[t].map(Math.round)+' t2@'+c.map(Math.round); },rawAt:function(t){ S.resize(g,560,470); drawRaw({x:0,y:0,w:470,h:470,cx:210,cy:210,s:470/420},t); g.fillStyle='rgba(255,255,255,0.92)'; g.font='bold 18px sans-serif'; g.fillText(clock(t),395,24); },errN2:errN2,errK:errK,errK2:errK2,errA2:errA2,runAll:runAll,trackOf:trackOf,T:T,DIV:DIV,n:function(){ return OBJ.length; },md:function(t){ var c=OBJ[0].path[t], m=1e9; for (var k=1;k<OBJ.length;k++){ if (!alive(k,t)) continue; var d=Math.hypot(OBJ[k].path[t][0]-c[0],OBJ[k].path[t][1]-c[1]); if (d<m) m=d; } return m; }};
 var mode=qp.get('mode');
 if (qp.has('still')){ draw(+(qp.get('step')||1)); return; }
 if (mode==='raw'){ var tr=+(qp.get('tt')||0), holdr=qp.has('hold'), two=!qp.has('only'); setInterval(function(){ S.resize(g,1050,700);
@@ -393,16 +431,16 @@ if (mode==='raw'){ var tr=+(qp.get('tt')||0), holdr=qp.has('hold'), two=!qp.has(
 if (mode==='track'){ var tt=+(qp.get('tt')||0), hold=qp.has('hold'); setInterval(function(){ S.resize(g,1050,700);
     [0,1].forEach(function(i){ var v={x:i===0?0:530,y:44,w:520,h:470,cx:210,cy:210,s:470/420}; drawSeg(v,tt);
       S.clip(g,v,function(){ trueOutline(v,tt); trueOutline(v,tt,DIV.k,'rgba(120,230,255,0.95)'); });
-      if (i===0){ naiveDraw(v,tt); naiveDraw(v,tt,naive2,RGB2); } else { pfDraw(v,tt); pfDraw(v,tt,true,PF2,COL2,'rgba(255,170,235,0.16)'); }
-      g.font='bold 22px sans-serif'; g.fillStyle=i===0?'#e06a10':'#1a9a6a'; g.fillText(i===0?'素朴な対応付け':'CONDENSATION',v.x+4,30);
-      S.tag(g,'誤差 1: '+(i===0?errN(tt):errP(tt)).toFixed(0)+'　2: '+(i===0?errN2(tt):errP2(tt)).toFixed(0),v.x+v.w-190,v.y+v.h-14,'#333',16);
+      if (i===0){ naiveDraw(v,tt); naiveDraw(v,tt,naive2,RGB2); } else { othersDraw(v,tt); kfDraw(v,tt); kfDraw(v,tt,KF2,COL2); }
+      g.font='bold 22px sans-serif'; g.fillStyle=i===0?'#e06a10':'#1a9a6a'; g.fillText(i===0?'素朴な対応付け':'Kalman フィルタ',v.x+4,30);
+      S.tag(g,'誤差 1: '+(i===0?errN(tt):errK(tt)).toFixed(0)+'　2: '+(i===0?errN2(tt):errK2(tt)).toFixed(0),v.x+v.w-190,v.y+v.h-14,'#333',16);
       });
     var ev=evName(tt), ev2=(tt>=CONTACT[0]&&tt<=CONTACT[1])?'接触 (1 つのラベル)':(tt>DIV.t-DIV.r&&tt<=DIV.t)?'丸くなる':(tt===DIV.t+1)?'分裂':'';
     g.fillStyle='#333'; g.font='17px sans-serif'; g.fillText('フレーム '+tt+'　対象 1: '+(ev?'誤り ('+ev+')':'—')+'　対象 2: '+(ev2||'—'),4,540);
     g.font='14px sans-serif'; g.fillStyle='#b8a000'; g.fillText('┅ 対象 1 (真の輪郭)',640,540); g.fillStyle='#2aa8d8'; g.fillText('┅ 対象 2',800,540);
     plotErr({x:40,y:560,w:470,h:110},tt); plotErr({x:560,y:560,w:470,h:110},tt,true);
     if (!hold) tt=(tt+1)%(T+1); },700); return; }
-S.stepper(1,13,function(k){ draw(k); document.getElementById('lab').textContent='段 '+k; });
+S.stepper(1,14,function(k){ draw(k); document.getElementById('lab').textContent='段 '+k; });
 document.getElementById('bNext').onclick=function(){ window.demoSteps.next(); }; document.getElementById('bPrev').onclick=function(){ window.demoSteps.prev(); };
 })();
 </script>

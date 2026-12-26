@@ -35,16 +35,21 @@
 (function(){
 'use strict';
 var S=Story, qp=S.qp, cv=document.getElementById('cv'), g=cv.getContext('2d');
-var B=140, C=70, T=40, RN=8.5, NR=36, NA=90, N=+(qp.get('n')||600), SEED=+(qp.get('seed')||3);
+var B=140, C=70, T=40, RN=8.5, NR=36, NA=90, N=+(qp.get('n')||600), SEED=+(qp.get('seed')||39);   // 39: 乱数 40 通りのうち，両方向の成績が中央のもの (2026-12-25)
 var TK=+(qp.get('t')||22), TV=15, TF=25, TB=19;                     // 見えない時刻の代表と，見える時刻の代表
 var PHI0=-0.5;                                         // 進む向き (右上)
-var GAPS=[{t0:8,t1:10,c:0.65,hw:0.7},{t0:19,t1:25,c:0,hw:9},{t0:31,t1:33,c:-0.65,hw:0.7}];   // 前縁が見えない時刻と範囲 (向きからの角 c，半幅 hw)
+var GAPS=[{t0:8,t1:10,c:0.65,hw:0.7},{t0:+(qp.get('g0')||19),t1:+(qp.get('g0')||19)+6,c:0,hw:9},{t0:31,t1:33,c:-0.65,hw:0.7}];   // 前縁が見えない時刻と範囲 (向きからの角 c，半幅 hw)
+if (qp.has('only')) GAPS=[GAPS[1]];                     // ?g0=k: 全部が見えない 7 フレームの始まり，?only: 一部が見えない区間を外す (../code/eval-tracking.js の評価用)
 var COLF='#e8762c', COLB='#3b7dd8', COLS='#2bb38f', COLT='#ffd84a', RGBF='232,118,44', RGBB='59,125,216', RGBS='43,179,143';
 var KIND={f:{name:'前から (フィルタ)', col:COLF, rgb:RGBF, uses:'フレーム 0 … t'}, b:{name:'後ろから', col:COLB, rgb:RGBB, uses:'フレーム t … 39'}, s:{name:'両方向 (平滑化)', col:COLS, rgb:RGBS, uses:'全フレーム'}};
 
 // ---- 真の形 ----
 function truth(t){ return {rho:20+0.8*Math.sin(t/6), e:22+10*Math.sin(2*Math.PI*(t-17)/20)+1.5*Math.sin(2*Math.PI*t/7), v:0,
   phi:PHI0+0.35*Math.sin(t/9), w:0.85+0.12*Math.sin(t/11+1)}; }
+// 切り出しの中心のずれ (1 段目の位置の誤差) を入れる評価用: window.OFFS に [dx, dy] (真の核の位置 − 切り出しの中心) を 40 フレーム分 (../code/eval-tracking.js link)
+var OFFS=window.OFFS||null; function ofs(t){ return OFFS?OFFS[t]:[0,0]; }
+function radTrue(th,t){ if (!OFFS) return rOutTrue(th,t);   // 切り出しの中心から見た真の輪郭までの距離
+  var o=ofs(t), c=Math.cos(th), q=Math.sin(th), lo=0, hi=90; for (var k=0;k<40;k++){ var m=(lo+hi)/2, x=m*c-o[0], y=m*q-o[1]; if (Math.hypot(x,y)<rOutTrue(Math.atan2(y,x),t)) lo=m; else hi=m; } return lo; }
 function wrap(a){ while(a>Math.PI) a-=2*Math.PI; while(a<-Math.PI) a+=2*Math.PI; return a; }
 function rBody(th,s){ var d=th-s.phi; return s.rho*(1+0.10*Math.cos(d)-0.12*Math.cos(2*d)); }
 function lobe(th,s){ var u=(1-Math.cos(th-s.phi))/(s.w*s.w); return s.e*Math.exp(-u*u); }
@@ -70,7 +75,7 @@ var CE=+(qp.get('ce')||55), imgs={};
 function image(t){ if (imgs[t]) return imgs[t];
   var s=truth(t), M=new Float32Array(B*B), Th=new Float32Array(B*B), Vs=new Float32Array(B*B), Nu=new Float32Array(B*B);
   var nn=[[C-2.5,C+1.5],[C+2,C-2]];
-  for (var i=0;i<B*B;i++){ var x=i%B+0.5-C, y=((i/B)|0)+0.5-C, r=Math.hypot(x,y), th=Math.atan2(y,x), rb=rBody(th,s), ro=rOutTrue(th,t), h=0;
+  for (var i=0;i<B*B;i++){ var x=i%B+0.5-C-ofs(t)[0], y=((i/B)|0)+0.5-C-ofs(t)[1], r=Math.hypot(x,y), th=Math.atan2(y,x), rb=rBody(th,s), ro=rOutTrue(th,t), h=0;
     if (r<rb) h=0.30+0.20*(1-(r/rb)*(r/rb));
     else if (r<ro) h=0.05*(1-0.6*(r-rb)/Math.max(1,ro-rb));
     if (r<RN) h+=0.9*Math.sqrt(1-(r/RN)*(r/RN));
@@ -151,7 +156,7 @@ function summary(k,t){ var key=k+t; if (SUM[key]) return SUM[key]; var X=RES[k].
   ANG.forEach(function(th){ var ro=sts.map(function(s){ return rOut(th,s); }), rb=sts.map(function(s){ return rBody(th,s); }), m=0, mb=0;
     for (var i=0;i<N;i++){ m+=w[i]*ro[i]; mb+=w[i]*rb[i]; } mean.push(m); body.push(mb); lo.push(wq(ro,w,0.1)); hi.push(wq(ro,w,0.9)); });
   var es=X.map(function(x){ return x[1]; }), em=0; for (var i=0;i<N;i++) em+=w[i]*es[i];
-  var s=truth(t), err=0, n=0; ANG.forEach(function(th,a){ if (Math.abs(wrap(th-s.phi))<1.0){ err+=Math.abs(mean[a]-rOutTrue(th,t)); n++; } });
+  var s=truth(t), err=0, n=0; ANG.forEach(function(th,a){ if (Math.abs(wrap(th-s.phi))<1.0){ err+=Math.abs(mean[a]-radTrue(th,t)); n++; } });
   return (SUM[key]={mean:mean, lo:lo, hi:hi, body:body, em:em, elo:wq(es,w,0.1), ehi:wq(es,w,0.9), err:err/n, ess:S.ess(w)}); }
 
 // ---- 描画の部品 ----
@@ -209,6 +214,15 @@ function plotErr(box,kinds){ var ymax=16; g.fillStyle='#fff'; g.fillRect(box.x,b
   g.font='11px sans-serif'; g.fillStyle='#666'; [0,8,16].forEach(function(v){ g.fillText(v,box.x-18,Y(v)+4); }); [0,10,20,30,39].forEach(function(t){ g.fillText(t,X(t)-5,box.y+box.h+13); });
   g.fillText('前縁の誤差 (進む向き ±57° の平均，画素)',box.x+4,box.y-5);
   kinds.forEach(function(k){ g.strokeStyle=KIND[k].col; g.lineWidth=2; g.beginPath(); for (var t=0;t<T;t++) g.lineTo(X(t),Y(summary(k,t).err)); g.stroke(); }); }
+// 評価 (2026-12-25．../code/eval-tracking.js で計算した値): 見えない 7 フレームの始まりを 10〜29 (伸び縮みの 1 周期) にずらし，乱数を各 10 通り (計 200 回)
+var EVAL={off:{f:[1.63,3.2,4.89,6.27,7.26,8.04,8.74],b:[7.96,7.39,6.69,5.83,4.7,3.23,1.8],s:[2.64,4.7,5.76,5.68,4.7,3.35,1.98]},pos:{f:[3.66,6.29,9.1,11.44,12.1,7.38,2.42,1.44,1.36,1.87,3.27,5.79,8.98,11.34,11.62,7.26,2.12,1.7,2.57,2.68],b:[1.39,1.14,1.47,3.53,8.04,10.24,8.77,6.46,4.56,2.99,3.38,3.15,4.55,5.32,8.47,10.43,9.14,6.62,4.73,3.04],s:[1.97,3.8,6.69,7.15,3.0,2.07,3.42,4.16,3.05,3.3,3.03,2.56,4.26,4.25,1.89,2.13,7.59,8.1,6.11,3.78]},cov:{f:0.69,b:0.73,s:0.61},all:{f:5.72,b:5.37,s:4.12}};
+function plotEval(box,D,xs,ylab,xlab,every){ var ymax=14, n=xs.length; g.fillStyle='#fff'; g.fillRect(box.x,box.y,box.w,box.h);
+  function X(i){ return box.x+box.w*(i+0.5)/n; } function Y(v){ return box.y+box.h-box.h*Math.max(0,Math.min(1,v/ymax)); }
+  g.font='11px sans-serif'; [0,5,10].forEach(function(v){ g.strokeStyle='#eee'; g.lineWidth=1; g.beginPath(); g.moveTo(box.x,Y(v)); g.lineTo(box.x+box.w,Y(v)); g.stroke(); g.fillStyle='#666'; g.fillText(v,box.x-18,Y(v)+4); });
+  xs.forEach(function(x,i){ if (i%every===0) g.fillText(x,X(i)-5,box.y+box.h+14); });
+  g.strokeStyle='#bbb'; g.strokeRect(box.x,box.y,box.w,box.h); g.fillText(xlab,box.x+box.w-g.measureText(xlab).width,box.y+box.h+28); g.font='12px sans-serif'; g.fillStyle='#444'; g.fillText(ylab,box.x+4,box.y-6);
+  ['f','b','s'].forEach(function(k){ g.strokeStyle=KIND[k].col; g.lineWidth=k==='s'?3:2; g.beginPath(); D[k].forEach(function(v,i){ g.lineTo(X(i),Y(v)); }); g.stroke();
+    D[k].forEach(function(v,i){ g.fillStyle=KIND[k].col; g.beginPath(); g.arc(X(i),Y(v),k==='s'?3.4:2.6,0,7); g.fill(); }); }); }
 function meanErr(k,a,b){ var s=0,n=0; for (var t=a;t<=b;t++){ s+=summary(k,t).err; n++; } return s/n; }
 
 // ---- 段 ----
@@ -274,6 +288,11 @@ function draw(step){
     var gf=meanErr('f',GAPS[1].t0,GAPS[1].t1), gb=meanErr('b',GAPS[1].t0,GAPS[1].t1), gs=meanErr('s',GAPS[1].t0,GAPS[1].t1);
     text('フレーム '+GAPS[1].t0+'–'+GAPS[1].t1+' の誤差の平均: 前から '+gf.toFixed(1)+'，後ろから '+gb.toFixed(1)+'，両方向 '+gs.toFixed(1)+' 画素',40,440,'#333',12.5);
     text('全フレームの平均: 前から '+meanErr('f',0,T-1).toFixed(1)+'，後ろから '+meanErr('b',0,T-1).toFixed(1)+'，両方向 '+meanErr('s',0,T-1).toFixed(1)+' 画素',40,460,'#333',12.5); break; }
+  case 10: { S.resize(g,560,470); title('見えない間の位置と乱数を変えた 200 回の評価',10,20);
+    plotEval({x:40,y:50,w:505,h:140},EVAL.off,[1,2,3,4,5,6,7],'前縁の誤差の平均 (画素)','見えない間の何フレーム目か',1);
+    var xs=[]; for (var q=10;q<30;q++) xs.push(q); plotEval({x:40,y:252,w:505,h:140},EVAL.pos,xs,'見えない 7 フレームの誤差の平均 (画素)','見えなくなるフレーム',2);
+    legend([{col:COLF,label:'前から (平均 '+EVAL.all.f.toFixed(1)+')'},{col:COLB,label:'後ろから ('+EVAL.all.b.toFixed(1)+')'},{col:COLS,label:'両方向 ('+EVAL.all.s.toFixed(1)+')'}],40,442,0);
+    text('10–90% の帯に真の輪郭が入る割合: '+Math.round(100*EVAL.cov.f)+'，'+Math.round(100*EVAL.cov.b)+'，'+Math.round(100*EVAL.cov.s)+'% (目安は 80%)',40,463,'#333',12.5); break; }
   }
 }
 // 横に並べた凡例 (段 8)
@@ -301,13 +320,13 @@ function runMode(){ var ph=+(qp.get('ph')||0), t=+(qp.get('t0')||0), paused=qp.h
 function videoMode(){ var t=+(qp.get('t0')||0), hold=qp.has('hold'); function f(){ S.resize(g,560,560); var v=view(0,0,560); drawCrop(v,t); nucleus(v); frameTag(v,t); } f();   // ?mode=video&t0=k&hold で止めた絵 (動画の書き出しに使う)
   if (!hold) setInterval(function(){ t=(t+1)%T; f(); },300); }
 
-window.__ct={loglik:loglik, summary:summary, detect:detect, RES:RES, truth:truth, meanErr:meanErr, GAPS:GAPS};
+window.__ct={rOutTrue:rOutTrue, ANG:ANG, wrap:wrap, loglik:loglik, summary:summary, detect:detect, RES:RES, truth:truth, meanErr:meanErr, GAPS:GAPS};
 var mode=qp.get('mode');
 if (qp.has('still')){ draw(+(qp.get('step')||1)); return; }
 if (mode==='run'){ runMode(); return; }
 if (mode==='video'){ videoMode(); return; }
 if (mode==='crop'){ S.resize(g,280,280); drawCrop(view(0,0,280),+(qp.get('t0')||TV)); return; }   // 切り出しだけ (処理の流れの図に使う)
-S.stepper(1,9,function(k){ draw(k); document.getElementById('lab').textContent='段 '+k+' / 9'; });
+S.stepper(1,10,function(k){ draw(k); document.getElementById('lab').textContent='段 '+k+' / 10'; });
 document.getElementById('bNext').onclick=function(){ window.demoSteps.next(); }; document.getElementById('bPrev').onclick=function(){ window.demoSteps.prev(); };
 })();
 </script>
