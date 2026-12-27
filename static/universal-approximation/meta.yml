@@ -9,7 +9,11 @@ authors:
 abstract: '三層の神経回路網がどのような関数をどのくらいの精度で近似できるかを， 畝状関数による積分表現 (リッジレット変換) から説明する． 有限個の素子による近似誤差が素子の数に反比例する条件と，関数の滑らかさとの関係を見る． ReLU のような有界でない活性化関数への拡張にも触れる．元になった英語のスライドも添えた．
 
   '
+paper:
+  doi: 10.1016/0893-6080(96)00000-7
+  cite: Murata (1996) Neural Networks
 license: CC-BY-NC-4.0
+ai_assisted: true
 publish:
   notes: false
   figures_cleared: true
@@ -28,12 +32,12 @@ items:
   label: 解説 (PDF)
 - kind: demo
   path: demo/random-coding.html
-  label: 'デモ: 積分表現と有限個の素子'
+  label: 積分表現と有限個の素子
 - kind: demo
   path: demo/ridge-functions.html
-  label: 'デモ: 畝状関数'
+  label: 畝状関数とその重ね合わせ
 - kind: slides
   path: talk/universal-approximation-beamer-en.pdf
   label: 元の英語のスライド (beamer，PDF)
 id: universal-approximation
-updated: 2026-12-25
+updated: 2026-12-27
