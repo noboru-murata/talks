@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -2383,6 +2383,13 @@ window.Quarto = {
     
   </div>
   
+<div>
+  <div class="abstract">
+    <div class="block-title">概要</div>
+    <p>観測を 1 つ受け取るたびにパラメタを更新するオンライン学習 (確率的勾配法) を，統計的な漸近理論から解説する． 勾配に掛ける行列を計量・座標・2 次のモデルの見方で整理し，学習率を Hessian の逆に基づいて設計すれば，オンライン学習はバッチ学習と同じ漸近的な精度に達することを示す． 応用として，更新する変数を制限した準最適な更新と，そのレーティング (Elo rating) への利用を扱う．</p>
+    <p>スライドと解説は，生成 AI (Anthropic の Claude) の助けを借りて作り，加筆しています．説明や式に誤りが含まれている可能性があります．</p>
+  </div>
+</div>
 
 
 </header>
@@ -2391,7 +2398,7 @@ window.Quarto = {
 <section id="はじめに" class="level1 unnumbered page-columns page-full">
 <h1 class="unnumbered">はじめに</h1>
 <div class="page-columns page-full"><p>オンライン学習 (確率的降下法) は観測を 1 つ受け取るたびにパラメタを更新する．観測を 1 回しか使わないので，観測をすべて使うバッチ学習より精度が劣るように見えるが， 学習率を行列として適切に設計すれば，漸近的にはバッチ学習と同じ精度に達する <span class="citation" data-cites="Murata_Amari_1999_StatisticalAnalysisLearning">(<a href="#ref-Murata_Amari_1999_StatisticalAnalysisLearning" role="doc-biblioref">Murata &amp; Amari, 1999</a>)</span>． 本稿はまず，勾配に行列を掛けることの意味を計量・座標・2 次のモデルの 3 つの見方で整理し (2 節)，その行列の選び方で精度がどう決まるかを導出とともにまとめる (3・4 節)． 応用として，更新できる変数が限られる場合の準最適な更新と，そのレーティング (Elo rating) への応用を述べる (5・6 節)．最後の 7 節に議論したい問いを集めた．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Murata &amp; Amari (1999). Statistical analysis of learning dynamics. <em>Signal Processing</em>.</span></div></div>
-<p>元は英語の講演 (以下，元の講演．スライドは公開の頁に添えた) で，本稿はその内容に導出と，勾配に掛ける行列の整理 (2 節)，準最適な更新の精度の評価 (5・6 節) を加えたものである．</p>
+<div class="page-columns page-full"><p>元になる論文は，村田と甘利による <em>Statistical analysis of learning dynamics</em> <span class="citation" data-cites="Murata_Amari_1999_StatisticalAnalysisLearning">(<a href="#ref-Murata_Amari_1999_StatisticalAnalysisLearning" role="doc-biblioref">Murata &amp; Amari, 1999</a>)</span> で，3・4 節の解析の骨組みはこの論文に基づく．4 節のうち <span class="math inline">\(C\)</span> の選び方の比較と Adam の平方根の議論は，本稿で加えた．部分空間に制限した更新とレーティングへの応用は，論文には無い． 元は英語の講演 (以下，元の講演．スライドは公開の頁に添えた) で，本稿はその内容に導出と，勾配に掛ける行列の整理 (2 節)，準最適な更新の精度の評価 (5・6 節) を加えたものである．</p><div class="no-row-height column-margin column-container"><span class="cite-margin margin-aside">Murata &amp; Amari (1999). Statistical analysis of learning dynamics. <em>Signal Processing</em>.</span></div></div>
 </section>
 <section id="記号" class="level1 unnumbered">
 <h1 class="unnumbered">記号</h1>
