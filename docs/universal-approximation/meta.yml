@@ -19,16 +19,16 @@ publish:
   figures_cleared: true
 items:
 - kind: slides
-  path: talk/universal-approximation.html
+  path: slide/
   label: スライド
 - kind: handout
-  path: talk/universal-approximation-handout.pdf
+  path: slide/universal-approximation-handout.pdf
   label: 配布用 PDF
 - kind: report
-  path: report/universal-approximation-companion.html
+  path: companion/
   label: 解説
 - kind: report-pdf
-  path: report/universal-approximation-companion.pdf
+  path: companion/universal-approximation-companion.pdf
   label: 解説 (PDF)
 - kind: demo
   path: demo/random-coding.html
@@ -37,7 +37,13 @@ items:
   path: demo/ridge-functions.html
   label: 畝状関数とその重ね合わせ
 - kind: slides
-  path: talk/universal-approximation-beamer-en.pdf
+  path: slide/universal-approximation-beamer-en.pdf
   label: 元の英語のスライド (beamer，PDF)
+moved:
+  talk/universal-approximation.html: slide/
+  talk/universal-approximation-handout.pdf: slide/universal-approximation-handout.pdf
+  talk/universal-approximation-beamer-en.pdf: slide/universal-approximation-beamer-en.pdf
+  report/universal-approximation-companion.html: companion/
+  report/universal-approximation-companion.pdf: companion/universal-approximation-companion.pdf
 id: universal-approximation
-updated: 2026-12-27
+updated: 2026-12-28
