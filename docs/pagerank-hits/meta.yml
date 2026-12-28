@@ -1,0 +1,37 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: リンク構造に基づく重要度の計算
+subtitle: PageRank と HITS は何を測っているか
+kind: intro
+lang: ja
+ai_assisted: true
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: 'Web の頁や論文のように互いを指し合うもののつながりだけから，それぞれの重要さを計算する 2 つの方法，PageRank と HITS を紹介する． どちらも行列の固有ベクトルの計算になるが，前者は移動の定常分布，後者は 2 種類の点数の相互評価という違いがある．
+
+  '
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: slide/
+  label: スライド
+- kind: handout
+  path: slide/pagerank-hits-handout.pdf
+  label: 配布用 PDF
+- kind: report
+  path: companion/
+  label: 解説
+- kind: report-pdf
+  path: companion/pagerank-hits-companion.pdf
+  label: 解説 (PDF)
+- kind: demo
+  path: demo/markov-chain.html
+  label: 有向グラフの上の移動と定常分布
+- kind: demo
+  path: demo/pagerank-hits.html
+  label: PageRank と HITS の比較
+id: pagerank-hits
+updated: 2026-12-28
