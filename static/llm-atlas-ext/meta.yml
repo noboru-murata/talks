@@ -16,16 +16,16 @@ publish:
   figures_cleared: true
 items:
 - kind: slides
-  path: talk/llm-atlas-ext.html
+  path: slide/
   label: スライド
 - kind: handout
-  path: talk/llm-atlas-ext-handout.pdf
+  path: slide/llm-atlas-ext-handout.pdf
   label: 配布用 PDF
 - kind: report
-  path: report/llm-atlas-ext-companion.html
+  path: companion/
   label: 解説
 - kind: report-pdf
-  path: report/llm-atlas-ext-companion.pdf
+  path: companion/llm-atlas-ext-companion.pdf
   label: 解説 (PDF)
 - kind: demo
   path: demo/atlas.html?set=akatsuka-100
@@ -36,5 +36,10 @@ items:
 - kind: demo
   path: demo/reduction.html
   label: 次元縮約
+moved:
+  talk/llm-atlas-ext.html: slide/
+  talk/llm-atlas-ext-handout.pdf: slide/llm-atlas-ext-handout.pdf
+  report/llm-atlas-ext-companion.html: companion/
+  report/llm-atlas-ext-companion.pdf: companion/llm-atlas-ext-companion.pdf
 id: llm-atlas-ext
-updated: 2026-12-25
+updated: 2026-12-28
