@@ -19,16 +19,16 @@ publish:
   figures_cleared: true
 items:
 - kind: slides
-  path: talk/online-learning.html
+  path: slide/
   label: スライド
 - kind: handout
-  path: talk/online-learning-handout.pdf
+  path: slide/online-learning-handout.pdf
   label: 配布用 PDF
 - kind: report
-  path: report/online-learning-companion.html
+  path: companion/
   label: 解説
 - kind: report-pdf
-  path: report/online-learning-companion.pdf
+  path: companion/online-learning-companion.pdf
   label: 解説 (PDF)
 - kind: demo
   path: demo/online-learning.html
@@ -40,7 +40,13 @@ items:
   path: demo/elo-rating.html
   label: Elo rating
 - kind: slides
-  path: talk/online-learning-beamer-en.pdf
+  path: slide/online-learning-beamer-en.pdf
   label: 元の英語のスライド (beamer，PDF)
+moved:
+  talk/online-learning.html: slide/
+  talk/online-learning-handout.pdf: slide/online-learning-handout.pdf
+  talk/online-learning-beamer-en.pdf: slide/online-learning-beamer-en.pdf
+  report/online-learning-companion.html: companion/
+  report/online-learning-companion.pdf: companion/online-learning-companion.pdf
 id: online-learning
 updated: 2026-12-28
