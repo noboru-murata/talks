@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>擬似相関: 3 個の細胞</title>
+<!--
+  3 個の細胞 j，k，i のスパイク列から，擬似結合 λ を推定する．直接の結合が無くても λ が 0 にならない例．
+  模型: 1 ms ごとに，内部状態 U = b + Σ w X(t − 遅れ) から確率 Φ(U) で発火する (b = −2.2，w = 2.5)．
+  推定: λ_ij = Φ⁻¹(P(i が発火 | 直前の Δ に j が発火)) − Φ⁻¹(P(i が発火 | j は発火せず))．検算は code/check_three_cells.py
+  URL: mode=direct | chain | short | common，scenes=direct,chain (頁送りの並び)，embed，theme，accent，bg，autoplay
+  共通の部品は ox-quarto の _quarto/demo．写し直すのは python3 talk/_quarto/bin/oxq-demo-sync.py demo
+-->
+<style>
+/* @common demo.css begin (原本は ox-quarto の demo/demo.css．ここは直さない) */
+/* 講演・講義のデモの共通の見た目 (2026-12-23)．原本は ox-quarto の _quarto/demo/demo.css．
+   デモの html へは python3 _quarto/bin/oxq-demo-sync.py <デモのフォルダ> で写す (html の中の写しは直さない)．決まりは _quarto/demo/README.md．
+   色は CSS の変数だけ (--s1 … --s8 は系列の色．何に使うかは講演ごとに決める)．明暗は <html data-theme> だけで決まる (OS の設定には従わない) */
+:root {
+  color-scheme: light;
+  --bg-light: #f4f3f0; --surface-0: var(--bg-light); --surface-1: #fcfcfb; --surface-2: #efeeea;
+  --line: #dddbd5; --grid: #e9e7e2;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7c7b76;
+  --accent: #2a78d6;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --mesh: #8fb3e6; --mesh-fill: rgba(42,120,214,0.07); --contour: #b9b7b0;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121211; --surface-1: #1a1a19; --surface-2: #242422;
+  --line: #34332f; --grid: #2a2a27;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+  --accent: #3987e5;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --mesh: #3f6aa6; --mesh-fill: rgba(57,135,229,0.10); --contour: #4a4945;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--surface-0); }
+body { color: var(--text-primary); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif; }
+/* 16:9 の固定の版面 (1280×720) を窓に合わせて拡大・縮小する (スライドの iframe 用)．縦長の窓では上下に余白 */
+#app { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0;
+  display: grid; grid-template-rows: auto 1fr; background: var(--surface-0); }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-1); }
+header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+header .grow { flex: 1; }
+button, select, input[type=number] { font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+button { cursor: pointer; }
+button:hover { background: var(--surface-2); }
+button.on { border-color: var(--accent); color: var(--accent); }
+.seg { display: inline-flex; flex-wrap: wrap; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button.on { position: relative; z-index: 1; }
+main { display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
+aside { border-right: 1px solid var(--line); background: var(--surface-1); overflow-y: auto; padding: 12px 14px; min-height: 0; }
+aside h2 { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 14px 0 6px; letter-spacing: .04em; }
+aside h2:first-child { margin-top: 0; }
+.muted { color: var(--text-muted); font-size: 12px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface-1); font-size: 13px; }
+.legend .item { display: flex; align-items: center; gap: 6px; padding: 1px 0; font-size: 12px; }
+.legend .item.off { opacity: .4; }
+.legend .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+#panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; }
+.pane { display: grid; grid-template-rows: auto 1fr; background: var(--surface-1); min-width: 0; min-height: 0; position: relative; }
+.pane .bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; min-height: 35px; }
+.pane .bar .name { font-weight: 600; font-size: 13px; margin-right: 4px; }
+.pane .bar .grow { flex: 1; }
+.pane .bar button { padding: 1px 6px; font-size: 12px; }
+.plot { min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
+.plot canvas { display: block; width: 100%; flex: 1; min-height: 0; touch-action: none; }
+body.embed header h1, body.embed #hKeys, body.embed #keys { display: none; }      /* 埋め込みでは題とキーの欄を出さない (→ と空白は頁送りになる) */
+/* 左の欄の手法の一覧 (選べる凡例) とスライダー */
+.methods .item { display: grid; grid-template-columns: 16px 10px 1fr; gap: 6px; align-items: center; padding: 1px 0; font-size: 12px; cursor: pointer; user-select: none; }
+.methods .item .sw { width: 10px; height: 10px; border-radius: 50%; }
+.methods .item.focus .nm { font-weight: 600; }
+.methods .item.dead .nm { text-decoration: line-through; color: var(--text-muted); }
+.slider { display: grid; grid-template-columns: auto 1fr 3.2em; gap: 6px; align-items: center; font-size: 12px; color: var(--text-secondary); }
+.slider output { font-variant-numeric: tabular-nums; text-align: right; }
+.card, #info, #keys, #state { line-height: 1.6; }
+.card b { font-weight: 600; }
+/* @common demo.css end */
+/* このデモだけの指定 */
+
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 id="title">擬似相関: 3 個の細胞</h1>
+    <span class="seg" id="scenes"></span>
+    <span class="grow"></span>
+    <span class="row" id="ctrl"><button id="play"></button><button id="stepb"></button><button id="reset"></button>
+      <label class="muted row" style="gap:4px"><span id="lSpeed"></span><input id="speed" type="range" min="0.25" max="4" step="0.25" value="1" style="width:90px"></label></span>
+    <button id="themeBtn"></button>
+  </header>
+  <main id="main">
+    <aside>
+      <h2>場面</h2>
+      <div id="cap" class="card"></div>
+      <h2>凡例</h2>
+      <div id="legend" class="legend"></div>
+      <h2>今の状態</h2>
+      <div id="state" class="muted"></div>
+      <h2>設定</h2>
+      <div id="info" class="muted"></div>
+      <h2 id="hKeys">キー</h2>
+      <div id="keys" class="muted"></div>
+    </aside>
+    <section id="panes">
+      <div class="pane">
+        <div class="bar"><span class="name" id="lname">結合とスパイク</span><span class="muted" id="lnote"></span><span class="grow"></span><span class="muted" id="tlabel"></span></div>
+        <div class="plot"><canvas id="left"></canvas></div>
+      </div>
+      <div class="pane">
+        <div class="bar"><span class="name">擬似結合 λ の推定値</span><span class="muted">横軸: 観測した時間 (対数)</span></div>
+        <div class="plot"><canvas id="right"></canvas></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+"use strict";
+/* @common head.js begin (原本は ox-quarto の demo/head.js．ここは直さない) */
+// デモの共通の部品 (head): URL の指定・明暗・色・字．原本は ox-quarto の _quarto/demo/head.js (写すのは _quarto/bin/oxq-demo-sync.py)．決まりは _quarto/demo/README.md
+const HASH = new URLSearchParams([...new URLSearchParams(location.search), ...new URLSearchParams(location.hash.slice(1))]);   // ? でも # でもよい
+const LANG = HASH.get("lang") === "en" ? "en" : "ja";
+const tr = (ja, en) => LANG === "en" ? en : ja;
+const $ = id => document.getElementById(id);
+if (HASH.has("embed")) document.body.classList.add("embed");
+document.documentElement.dataset.theme = HASH.get("theme") === "dark" ? "dark" : "light";      // 既定は明 (OS のダークモードには従わない．スライドの明るい背景に合わせる)
+const hex = s => /^[0-9a-fA-F]{6}$/.test(s || "") ? "#" + s : null;
+if (hex(HASH.get("accent"))) document.documentElement.style.setProperty("--accent", hex(HASH.get("accent")));
+if (hex(HASH.get("bg"))) document.documentElement.style.setProperty("--bg-light", hex(HASH.get("bg")));
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const font = (px, weight) => `${weight ? weight + " " : ""}${Math.round(px)}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif`;   // canvas の字
+let SC = 1, playing = false, last = 0;      // SC: canvas の画素 / CSS の画素
+/* @common head.js end */
+
+
+// ---------------------------------------------------------------- 模型 (このデモだけ)
+const B0 = -2.2, W0 = 2.5, T = 200000, NAMES = ["j", "k", "i"], [J, K, I] = [0, 1, 2];
+function phi(x) {                                             // 標準正規分布の分布関数
+  const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989422804 * Math.exp(-x * x / 2);
+  const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x > 0 ? 1 - p : p;
+}
+function inv(p) {                                             // その逆関数 (二分法で足りる)
+  let a = -8, b = 8; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; phi(m) < p ? a = m : b = m; } return (a + b) / 2;
+}
+const P0 = phi(B0), P1 = phi(B0 + W0), P2 = phi(B0 + 2 * W0);
+function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const SCENES = [       // links: [受け手, 送り手, 遅れ ms]
+  { id: "direct", name: "直接", D: 10, links: [[I, J, 3]], pairs: [[I, J], [K, J], [I, K]], cap: "j から i に直接の結合がある．λ<sub>ij</sub> は正の値に近づき，結合の無い組は 0 のまわりに落ち着く．" },
+  { id: "chain", name: "連鎖", D: 10, links: [[K, J, 3], [I, K, 3]], pairs: [[I, J], [K, J], [I, K]], cap: "j → k → i とつながる．j と i に直接の結合は無いのに，λ<sub>ij</sub> は 0 にならない (擬似相関)．" },
+  { id: "short", name: "短い区間", D: 4, links: [[K, J, 3], [I, K, 3]], pairs: [[I, J], [K, J], [I, K]], cap: "同じ連鎖を短い区間で見る．j から i まで 6 ms かかるので，4 ms の区間には入らず，λ<sub>ij</sub> は 0 に近い．" },
+  { id: "common", name: "共通の入力", D: 10, links: [[J, K, 2], [I, K, 5]], pairs: [[I, J], [J, K], [I, K]], cap: "k が j と i の両方に入力する．j が先に発火するので，j → i の結合があるように見える．" },
+];
+const COL = ["--s2", "--s1", "--s3"];
+let scene = null, st = null, clock = 0;
+function reset() {
+  clock = 0;
+  st = { t: 0, rnd: rng(7), hist: [], last: [-1e9, -1e9, -1e9], n1: [0, 0, 0], n0: [0, 0, 0], f1: [0, 0, 0], curve: [], next: 1000 };
+}
+function step1() {
+  const s = st, t = s.t, x = [0, 0, 0];
+  for (let c = 0; c < 3; c++) {
+    let m = 0; for (const [to, from, d] of scene.links) if (to === c && t >= d && s.hist[(t - d) % 256][from]) m++;
+    x[c] = s.rnd() < (m === 0 ? P0 : m === 1 ? P1 : P2) ? 1 : 0;
+  }
+  scene.pairs.forEach(([to, from], k) => { const on = t - s.last[from] <= scene.D; if (on) { s.f1[k]++; s.n1[k] += x[to]; } else s.n0[k] += x[to]; });
+  for (let c = 0; c < 3; c++) if (x[c]) s.last[c] = t;
+  s.hist[t % 256] = x; s.t++;
+  if (s.t >= s.next || s.t === T) { s.curve.push([s.t, ...lam()]); s.next = s.t * 1.03; }
+}
+function lam() { const s = st; return scene.pairs.map((_, k) => inv((s.n1[k] + .5) / (s.f1[k] + 1)) - inv((s.n0[k] + .5) / (s.t - s.f1[k] + 1))); }
+const SLOW = 5;                                               // 初めの 5 秒はゆっくり (160 ms/秒)，その後は指数で速く
+const tAt = c => c <= SLOW ? 160 * c : Math.min(T, 160 * SLOW * Math.pow(T / 160 / SLOW, (c - SLOW) / 7));
+function advance(dt) { clock += dt; const to = Math.floor(tAt(clock)); while (st.t < to) step1(); if (st.t >= T) stop(); }
+function finish() { while (st.t < T) step1(); clock = SLOW + 7; }
+function setScene(id) { scene = SCENES.find(s => s.id === id) || SCENES[0]; $("cap").innerHTML = scene.cap; reset(); legend();
+  $("info").innerHTML = `区間 Δ = ${scene.D} ms<br>遅れ ${scene.links.map(([a, b, d]) => `${NAMES[b]} → ${NAMES[a]}: ${d} ms`).join("，")}<br>自発の発火 約 14 回/秒，観測 ${T / 1000} 秒`; }
+const has = ([a, b]) => scene.links.some(l => l[0] === a && l[1] === b);
+function legend() { $("legend").innerHTML = scene.pairs.map((p, k) => `<div class="item"><span class="sw" style="background:${css(COL[k])}"></span>${NAMES[p[1]]} → ${NAMES[p[0]]}　${has(p) ? "結合あり" : "結合なし"}</div>`).join(""); }
+
+// ---------------------------------------------------------------- 描画
+const cL = $("left"), cR = $("right"), POS = [[.2, .16], [.5, .46], [.8, .16]];
+function g2(c) { const g = c.getContext("2d"), w = c.width / SC, h = c.height / SC; g.setTransform(SC, 0, 0, SC, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+function arrow(g, a, b, r, col, lw, dash) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], p = [a[0] + u[0] * (r + 3), a[1] + u[1] * (r + 3)], q = [b[0] - u[0] * (r + 4), b[1] - u[1] * (r + 4)], h = 9 + lw * 1.6;
+  g.strokeStyle = g.fillStyle = col; g.lineWidth = lw; g.setLineDash(dash || []); g.beginPath(); g.moveTo(...p); g.lineTo(q[0] - u[0] * h * .8, q[1] - u[1] * h * .8); g.stroke(); g.setLineDash([]);
+  g.beginPath(); g.moveTo(...q); g.lineTo(q[0] - u[0] * h - u[1] * h * .5, q[1] - u[1] * h + u[0] * h * .5); g.lineTo(q[0] - u[0] * h + u[1] * h * .5, q[1] - u[1] * h - u[0] * h * .5); g.fill(); return [p, q];
+}
+function draw() { if (!st) return; drawL(); drawR(); $("tlabel").textContent = st.t < 1000 ? `${st.t} ms` : `${(st.t / 1000).toFixed(st.t < 1e4 ? 1 : 0)} 秒`;
+  const v = st.curve.at(-1); $("state").innerHTML = v ? scene.pairs.map((p, k) => `λ (${NAMES[p[1]]} → ${NAMES[p[0]]}) = ${v[k + 1].toFixed(2)}`).join("<br>") : "1 秒を過ぎてから推定を出す"; }
+function drawL() {
+  const [g, w, h] = g2(cL), r = 27, X = POS.map(p => [p[0] * w, p[1] * h]), v = st.curve.at(-1), slow = clock <= SLOW + .5;
+  if (v && !has(scene.pairs[0]) && v[1] > .15) { arrow(g, X[J], X[I], r, css("--s2"), 2 + 6 * v[1], [9, 6]); g.fillStyle = css("--s2"); g.font = font(14, 600); g.textAlign = "center"; g.fillText("見かけの関係", w / 2, X[J][1] - 16); }
+  for (const [a, b, d] of scene.links) { const [p, q] = arrow(g, X[b], X[a], r, css("--text-primary"), 3);
+    if (slow) for (let u = 0; u <= d; u++) { const t = st.t - 1 - u; if (t >= 0 && st.hist[t % 256][b]) { const z = Math.min(1, (u + 160 * clock % 1) / d); g.fillStyle = css("--s4"); g.beginPath(); g.arc(p[0] + (q[0] - p[0]) * z, p[1] + (q[1] - p[1]) * z, 6, 0, 7); g.fill(); } }
+  }
+  X.forEach((p, c) => { const f = slow ? Math.max(0, 1 - (st.t - 1 - st.last[c]) / 14) : 0; g.fillStyle = css("--surface-1"); g.beginPath(); g.arc(...p, r, 0, 7); g.fill(); g.globalAlpha = f; g.fillStyle = css("--s4"); g.fill(); g.globalAlpha = 1; g.strokeStyle = css("--text-primary"); g.lineWidth = 2.4; g.stroke();
+    g.fillStyle = css("--text-primary"); g.font = "italic 24px Georgia, 'Times New Roman', serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(NAMES[c], p[0], p[1] - 1); });
+  const N = 150, l = 44, rr = w - 16, top = h * .64, dy = (h - 40 - top) / 3; g.textBaseline = "middle";        // 直前の 150 ms のスパイク
+  NAMES.forEach((n, c) => { const y = top + dy * c; g.fillStyle = css("--text-primary"); g.font = "italic 18px Georgia, 'Times New Roman', serif"; g.textAlign = "right"; g.fillText(n, l - 12, y + dy * .4); g.strokeStyle = css("--line"); g.lineWidth = 1; g.beginPath(); g.moveTo(l, y + dy * .8); g.lineTo(rr, y + dy * .8); g.stroke();
+    for (let u = 0; u < N && u < st.t; u++) if (st.hist[(st.t - 1 - u) % 256][c]) { const x = rr - (rr - l) * u / N; if (c === J) { g.fillStyle = css("--s4"); g.globalAlpha = .18; g.fillRect(x, y, Math.min(rr - x, (rr - l) * scene.D / N), dy * .8); g.globalAlpha = 1; } g.strokeStyle = css("--text-primary"); g.lineWidth = 2.6; g.beginPath(); g.moveTo(x, y + 3); g.lineTo(x, y + dy * .8); g.stroke(); } });
+  g.fillStyle = css("--text-muted"); g.font = font(12); g.textAlign = "left"; g.fillText(`直前の ${N} ms のスパイク．黄の帯: j の発火の後 Δ = ${scene.D} ms`, l, h - 18);
+}
+function drawR() {
+  const [g, w, h] = g2(cR), l = 46, r = 76, top = 18, bot = 34, y0 = -.6, y1 = 1.6, a = Math.log(1000), b = Math.log(T), X = t => l + (w - l - r) * (Math.log(t) - a) / (b - a), Y = v => top + (h - top - bot) * (1 - (Math.max(y0, Math.min(y1, v)) - y0) / (y1 - y0));
+  g.font = font(12); g.textBaseline = "middle"; g.textAlign = "right"; g.lineWidth = 1;
+  for (const v of [-.5, 0, .5, 1, 1.5]) { g.strokeStyle = css(v ? "--grid" : "--text-muted"); g.beginPath(); g.moveTo(l, Y(v)); g.lineTo(w - r, Y(v)); g.stroke(); g.fillStyle = css("--text-muted"); g.fillText(v.toFixed(1), l - 6, Y(v)); }
+  g.textAlign = "center"; for (const t of [1, 3, 10, 30, 100, 200]) g.fillText(t + " 秒", X(t * 1000), h - 16);
+  for (const k of [2, 1, 0]) { g.strokeStyle = g.fillStyle = css(COL[k]); g.lineWidth = k ? 2 : 4; g.beginPath(); st.curve.forEach((q, n) => n ? g.lineTo(X(q[0]), Y(q[k + 1])) : g.moveTo(X(q[0]), Y(q[k + 1]))); g.stroke(); }
+  const v = st.curve.at(-1); if (!v) return;                  // 右端の名前 (重なるときは上下にずらす)
+  const lab = [0, 1, 2].map(k => ({ k, y: Y(v[k + 1]) })).sort((p, q) => p.y - q.y); for (let n = 1; n < 3; n++) lab[n].y = Math.max(lab[n].y, lab[n - 1].y + 17);
+  g.textAlign = "left"; for (const { k, y } of lab) { g.fillStyle = css(COL[k]); g.font = font(14, k ? 400 : 700); const p = scene.pairs[k]; g.fillText(`${NAMES[p[1]]} → ${NAMES[p[0]]}`, X(v[0]) + 8, y); }
+}
+const DEMO = { scenes: SCENES, current: () => scene && scene.id, set: setScene, step() { for (let k = 0; k < 10 && st.t < T; k++) step1(); clock = Math.max(clock, st.t / 160 > SLOW ? clock : st.t / 160); draw(); }, reset() { reset(); draw(); }, advance, finish, draw,
+  finished: () => st.t >= T, recolor: legend, unit: ["こま", "frame"] };
+/* @common ui.js begin (原本は ox-quarto の demo/ui.js．ここは直さない) */
+// デモの共通の部品 (ui): 上の帯・キー・版面・頁送りの段．原本は ox-quarto の _quarto/demo/ui.js (写すのは _quarto/bin/oxq-demo-sync.py)．決まりは _quarto/demo/README.md
+// デモの側は，この前に const DEMO = { … } を用意する:
+//   scenes [{id, name}]   上の帯の左の並び (場面・問題)        current()  今の場面の id        set(id)  場面を選ぶ (最初の状態にする)
+//   step()  1 歩進めて描く    reset()  今の場面を最初から       advance(dt)  dt 秒 (速さを掛けた後) だけ進める．終わったら stop() を呼ぶ
+//   finished()  終わりまで進んだか      finish()  終わりまで一気に進める      draw()  描き直す
+//   省いてよいもの: unit 1 歩の呼び名 [和, 英]   note キーの欄に足す文   recolor()  明暗を替えたときに描く前にすること
+//                   onresize()  大きさが変わったときに描く前にすること   init(id)  最初の場面を選ぶとき set の代わりに呼ぶ
+function stop() { playing = false; $("play").textContent = tr("▶ 再生", "▶ play"); }
+function start() { if (playing) return; if (DEMO.finished()) DEMO.reset(); playing = true; last = performance.now(); $("play").textContent = tr("❚❚ 停止", "❚❚ pause"); requestAnimationFrame(loop); }
+function loop(now) { if (!playing) return; const dt = Math.min(0.05, (now - last) / 1000) * parseFloat($("speed").value); last = now;
+  DEMO.advance(dt); DEMO.draw(); if (playing) requestAnimationFrame(loop); }
+function resize() {              // 1280×720 の版面を窓に合わせて拡大・縮小する
+  const k = Math.min(innerWidth / 1280, innerHeight / 720);
+  $("app").style.transform = `translate(${(innerWidth - 1280 * k) / 2}px, ${(innerHeight - 720 * k) / 2}px) scale(${k})`;
+  SC = (window.devicePixelRatio || 1) * k;
+  for (const c of document.querySelectorAll("#panes canvas")) { c.width = Math.max(1, c.offsetWidth * SC); c.height = Math.max(1, c.offsetHeight * SC); }
+  if (DEMO.onresize) DEMO.onresize(); DEMO.draw();
+}
+const pick = id => { stop(); DEMO.set(id); markScene(); };
+function markScene() { document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.id === DEMO.current())); }
+const oneStep = () => { stop(); DEMO.step(); }, restart = () => { stop(); DEMO.reset(); };
+DEMO.scenes.forEach((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.dataset.id = s.id; b.onclick = () => pick(s.id); $("scenes").appendChild(b); });
+const UNIT = (DEMO.unit || ["歩", "step"])[LANG === "en" ? 1 : 0];
+$("stepb").textContent = tr("1 " + UNIT, UNIT); $("reset").textContent = tr("最初から", "reset"); $("lSpeed").textContent = tr("速さ", "speed"); $("themeBtn").textContent = tr("明暗", "light/dark");
+$("play").onclick = () => playing ? stop() : start(); $("stepb").onclick = oneStep; $("reset").onclick = restart;
+$("themeBtn").onclick = () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; if (DEMO.recolor) DEMO.recolor(); DEMO.draw(); };
+$("keys").textContent = tr(`空白: 再生・停止，→: 1 ${UNIT}，r: 最初から，1–${DEMO.scenes.length}: 場面．`, `space: play/pause, →: ${UNIT}, r: reset, 1–${DEMO.scenes.length}: scenes. `) + (DEMO.note || "");
+window.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === " ") { e.preventDefault(); playing ? stop() : start(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); oneStep(); }
+  else if (e.key === "r") restart();
+  else if (/^[1-9]$/.test(e.key) && DEMO.scenes[+e.key - 1]) pick(DEMO.scenes[+e.key - 1].id);
+});
+window.addEventListener("resize", resize);
+window.addEventListener("hashchange", () => location.reload());
+// 頁送りの段 (スライドの :steps t．embed-steps.js が window.demoSteps を使う)
+// 段 2k: 場面 k を最初の状態で出す，段 2k+1: 場面 k を再生する．戻るときは前の場面を終わりの状態で出す．場面の並びは scenes=a,b (無ければ mode)
+const STAGES = (HASH.get("scenes") || HASH.get("mode") || "").split(",").filter(id => DEMO.scenes.some(s => s.id === id));
+if (!STAGES.length) STAGES.push(DEMO.scenes[0].id);
+let stage = 0;
+function gotoStage(k, done) {
+  stop(); const id = STAGES[Math.floor(k / 2)]; stage = k;
+  if (DEMO.current() !== id) DEMO.set(id); else DEMO.reset();
+  markScene();
+  if (k % 2 === 1) { if (done) DEMO.finish(); else start(); }
+  DEMO.draw();
+}
+window.demoSteps = {
+  next() { if (stage + 1 >= 2 * STAGES.length) return false; gotoStage(stage + 1); return true; },
+  prev() { if (stage <= 0) return false; gotoStage(stage - 1, (stage - 1) % 2 === 1); return true; },
+  start() { gotoStage(0); }, end() { gotoStage(2 * STAGES.length - 1, true); },
+};
+(DEMO.init || DEMO.set)(STAGES[0]); markScene(); stop(); requestAnimationFrame(resize);
+if (HASH.has("autoplay")) { stage = 1; start(); }
+/* @common ui.js end */
+/* @common embed-steps.js begin (原本は ox-quarto の lib/embed-steps.js．ここは直さない) */
+/* embed-steps.js — デモ (html) の側: スライドに埋め込んだとき，スライドの頁送りで段を進める (2026-11-07)
+ *
+ * 使い方: デモの html の最後で読む (デモと一緒に置く．公開するデモが ox-quarto を指さないように写して使う)
+ *     <script src=embed-steps.js><\/script>    (この例は引用符なしで書く: デモの中に写したとき，公開の道具が参照と読まないように．2026-12-24)
+ *   デモは window.demoSteps = {next(), prev(), start(), end()} を用意する (next / prev は進めたら true，端なら false)．
+ *   スライドの側は #+begin_iframe :src "demo.html?embed" :steps t (_quarto/lib/iframe.lua と iframe-steps.html)．
+ *
+ * することは:
+ *   - 親 (スライド) から {channel: 'oxq-demo', type: 'step', dir} を受けたら ack を返して一段進め，進めなかったら {type: 'edge', dir} を返す
+ *     (親が頁を送る)．{type: 'enter', at: 'start' | 'end'} で最初か最後の段へ．読み込んだら {type: 'ready'}．
+ *   - 図の中をクリックしてキーの焦点がデモにあっても，→ ← (PageDown / PageUp，スペース) は同じ動き (端なら親に頁送りを頼む)．
+ *   - マウスがデモの外へ出たら，デモの焦点を外してキーの入力先を親 (スライド) に戻す (2026-12-03)．デモの中のボタンを押したあとも
+ *     space・→ で頁が送れる (:steps の無い iframe でも効く)．文字を打つ欄 (input の文字・数・textarea など) に焦点があるときは戻さない．
+ *   - ?embed で開いたときは <html> に class "embed" を付ける (帯やボタンを隠す CSS はデモの側で html.embed … と書く)．
+ *   - window.embedCaption(文) で図の上に一行の題の欄を出せる (段の題など．?embed のときだけ)．
+ * 埋め込まれていない (単独で開いた) ときは何もしない (embedCaption は何もしない関数)．
+ */
+(function () {
+  var CH = 'oxq-demo';
+  var embedded = window.parent && window.parent !== window;
+  var qp = new URLSearchParams(location.search);
+  var cap = null;
+  window.embedCaption = function (t) {
+    if (!qp.has('embed')) return;
+    if (!cap) {
+      var st = document.createElement('style');
+      st.textContent = 'html.embed .embed-cap { padding: 4px 14px 2px; font-size: 15px; font-weight: 600; opacity: 0.75;' +
+        ' white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }';
+      document.head.append(st);
+      cap = document.createElement('div'); cap.className = 'embed-cap';
+      document.body.prepend(cap);
+    }
+    cap.textContent = t || '';
+  };
+  if (qp.has('embed')) document.documentElement.classList.add('embed');
+  if (!embedded) return;
+  function api() { return window.demoSteps; }
+  function send(m) { m.channel = CH; try { parent.postMessage(m, '*'); } catch (e) {} }
+  function step(dir) {
+    var a = api(); if (!a) return;
+    var moved = dir === 'next' ? a.next() : a.prev();
+    if (!moved) send({ type: 'edge', dir: dir });
+  }
+  addEventListener('message', function (e) {
+    var d = e.data; if (!d || d.channel !== CH || e.source !== parent) return;
+    var a = api(); if (!a) return;
+    if (d.type === 'step') { send({ type: 'ack' }); step(d.dir); }
+    else if (d.type === 'enter') { if (d.at === 'end') a.end(); else a.start(); }
+  });
+  addEventListener('keydown', function (e) {
+    if (!api()) return;
+    if (e.target && e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    var k = e.key, dir = null;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') dir = 'next';
+    else if (k === 'ArrowLeft' || k === 'PageUp') dir = 'prev';
+    if (!dir) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    step(dir);
+  }, true);
+  // マウスがデモの外へ出たら入力先を親へ (文字を打つ欄にいるときは除く)
+  var TYPING = /^(text|search|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
+  function typing(el) {
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && TYPING.test((el.type || 'text').toLowerCase());
+  }
+  document.documentElement.addEventListener('mouseleave', function () {
+    var el = document.activeElement;
+    if (typing(el)) return;
+    try { if (el && el !== document.body && el.blur) el.blur(); } catch (e) {}
+    try { window.blur(); } catch (e) {}
+    try { parent.focus(); } catch (e) {}
+  });
+  if (document.readyState === 'complete') send({ type: 'ready' });
+  else addEventListener('load', function () { send({ type: 'ready' }); });
+})();
+/* @common embed-steps.js end */
+</script>
+</body>
+</html>

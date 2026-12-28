@@ -1,0 +1,40 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: 多次元スパイク列からの神経結合の推定
+subtitle: 観測されない入力のもとでのグラフ構造の推定
+kind: intro
+lang: ja
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: '多数の神経細胞の発火を同時に測ったデータから，細胞どうしの結合を推定する方法を紹介する． 観測されない細胞からの入力を確率変数の和の性質で除き，ほかの細胞を経由した見かけの関係を分け， 興奮性・抑制性の型をそろえる 3 段階の推定を，人工データとラットの海馬の記録で見る．
+
+  '
+paper:
+  doi: 10.1016/j.neunet.2018.07.019
+  cite: Iwasaki, Hino, Tatsuno, Akaho, Murata (2018) Neural Networks
+license: CC-BY-NC-4.0
+ai_assisted: true
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: slide/
+  label: スライド
+- kind: handout
+  path: slide/spike-train-handout.pdf
+  label: 配布用 PDF
+- kind: report
+  path: companion/
+  label: 解説
+- kind: report-pdf
+  path: companion/spike-train-companion.pdf
+  label: 解説 (PDF)
+- kind: demo
+  path: demo/pseudo-correlation.html
+  label: 3 個の細胞の擬似相関
+- kind: demo
+  path: demo/network-estimation.html
+  label: 33 個の細胞の結合の推定
+id: spike-train
+updated: 2026-12-28
