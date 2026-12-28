@@ -129,8 +129,10 @@ def load_meta(root: Path, rep: Report) -> dict | None:
 
 
 def item_file(path) -> str:
-    """items の path からファイルの部分を取る．デモの指定 (?set=… や #…) を付けてよい (2026-11-19)．"""
-    return re.split(r"[?#]", str(path), maxsplit=1)[0]
+    """items の path からファイルの部分を取る．デモの指定 (?set=… や #…) を付けてよい (2026-11-19)．
+    / で終わる path (slide/ など) は，その中の index.html (2026-12-28)．"""
+    f = re.split(r"[?#]", str(path), maxsplit=1)[0]
+    return f + "index.html" if f.endswith("/") else f
 
 
 def check_items(root: Path, meta: dict, rep: Report, allow_empty: bool) -> None:

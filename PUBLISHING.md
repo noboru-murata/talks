@@ -298,7 +298,7 @@ ai_assisted: true             # 生成 AI (Claude) の助けを借りて作っ�
 license: CC-BY-NC-4.0
 publish: {notes: false, figures_cleared: true}
 items:                        # 1 つ以上要る (path は <id>/ から見た相対パス)
-  - {kind: slides, path: talk/information-geometry-ml-ext.html, label: スライド}
+  - {kind: slides, path: slide/, label: スライド}      # / で終わる path はその中の index.html
   - {kind: demo,   path: demo/xxx.html,                         label: デモ}
 ```
 
@@ -317,7 +317,7 @@ items:                        # 1 つ以上要る (path は <id>/ から見た�
   └── publish/meta.yml，meta-ext.yml   meta-ext.yml は make ext-init が雛形を作る (kind: intro，related: <講演の PUB_ID>)
   ```
   ext/ では `make`・`make slide-handout`・`make companion`・`make bib`・`make snapshot` が講演と同じ意味で動き，`make publish` で
-  talks の `static/<講演>-ext/` に写る (版は無い)．公開側の名前は `talk/<id>.html`，`talk/<id>-handout.pdf`，`report/<id>-companion.{html,pdf}`，
+  talks の `static/<講演>-ext/` に写る (版は無い)．公開側の名前は `slide/index.html`，`slide/<id>-handout.pdf`，`companion/index.html`，`companion/<id>-companion.pdf`，
   デモは `demo/…` (ext/Makefile の PUB_FILES に足す)．講演の主題の部分 (talk/ の `PUB_FILES`) からは拡張版のファイルを外して `make publish` し直す．
   (前に用意した `make publish-ext` (talk/ から PUB_EXT_* で出す) も動くが，新しくは ext/ の形にする)
 - **一覧と頁の形** (2026-12-25 ユーザーの決定): 一覧の下の段は 1 項目 2 行．1 行目に題 (主題の頁へ)・副題と主な資料のボタン (種類の札は 2026-12-25 にやめた)，
@@ -332,6 +332,19 @@ items:                        # 1 つ以上要る (path は <id>/ から見た�
   解説文 (companion) のアブストか本文の頭にも同じ旨を書く (講演側)．
   注記は研究紹介の全体の約束ごと (2026-12-25 ユーザーの決定): 生成 AI の助けを借りて作ったものには `ai_assisted: true` と解説文の頭の文を付ける．
   一覧に載せない主題 (12) も同じ．既に出しているものは，次に直すときに足せばよい．
+- **URL の形** (2026-12-28 ユーザーの決定): 研究紹介のスライドは `…/talks/<id>/slide/`，解説は `…/talks/<id>/companion/` (手元の slide.org・companion.org と同じ名前)．
+  html はフォルダの中の `index.html` として置き (`$(TALK).html=slide/index.html`)，items の path は `slide/`・`companion/` と書く．
+  PDF は落としたときに何か分かるよう名前を残し，同じフォルダに置く (`slide/<id>-handout.pdf`，`companion/<id>-companion.pdf`)．ほかの html も同じ (`references/index.html`)．
+  スライドはデモを `../demo/…` で読むので，`slide/` の 1 段は省かない．学外の講演の版は URL を変えない約束なので，この形にしない．
+- **前の URL からの転送** (2026-12-28): 公開した URL を変えるときは，meta.yml に `moved:` (前のパス: 今のパス) を書く．前のパスに，今の場所へ移る小さな頁ができる
+  (`?…` と `#…` は引き継ぐ．PDF は同じ名前のフォルダに index.html を置く)．一度書いたら消さない．
+  ```yaml
+  moved:
+    talk/<id>.html: slide/
+    talk/<id>-handout.pdf: slide/<id>-handout.pdf
+    report/<id>-companion.html: companion/
+    report/<id>-companion.pdf: companion/<id>-companion.pdf
+  ```
 - 検査 (check.py): `kind` は talk・intro (と lectures の course・book．paper は intro と同じで警告)．intro は items が要る．`paper` には url か doi．
   `related` の主題が公開側に無ければ警告．
 
