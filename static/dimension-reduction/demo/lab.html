@@ -8,12 +8,12 @@
 (function () { var q = new URLSearchParams(location.search); if (q.get('theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
 <style>
 :root {
-  --bg: #fbfaf7; --panel: #ffffff; --fg: #2b2733; --muted: #77707f; --line: #e4e0ea; --accent: #6b4fa0; --accent2: #b0567a;
-  --sel: #d9480f; --hover: #111; --grid: #efecf3; --btn: #f1eef6;
+  --bg: #fafcfb; --panel: #ffffff; --fg: #17211e; --muted: #56665f; --line: #d5deda; --accent: #0b7641; --accent2: #8a5a0a;
+  --sel: #d9480f; --hover: #111; --grid: #e9efec; --btn: #e6ece9;
   font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
 }
-html.dark { --bg: #17151c; --panel: #201d27; --fg: #e9e5ef; --muted: #a29bad; --line: #393444; --accent: #b39ddb; --accent2: #f08fb4;
-  --sel: #ffa94d; --hover: #fff; --grid: #2a2633; --btn: #2c2836; }
+html.dark { --bg: #141a18; --panel: #1c2421; --fg: #e5ece9; --muted: #9aaaa3; --line: #35423d; --accent: #5fd0a8; --accent2: #e0b060;
+  --sel: #ffa94d; --hover: #fff; --grid: #26312d; --btn: #29342f; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-size: 13px; }
 body { display: grid; grid-template-columns: 252px 1fr; grid-template-rows: 100%; overflow: hidden; }
