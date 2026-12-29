@@ -16,16 +16,16 @@ publish:
   figures_cleared: true
 items:
 - kind: slides
-  path: talk/physics-informed-ml-ext.html
+  path: slide/
   label: スライド
 - kind: handout
-  path: talk/physics-informed-ml-ext-handout.pdf
+  path: slide/physics-informed-ml-ext-handout.pdf
   label: 配布用 PDF
 - kind: report
-  path: report/physics-informed-ml-ext-companion.html
+  path: companion/
   label: 解説
 - kind: report-pdf
-  path: report/physics-informed-ml-ext-companion.pdf
+  path: companion/physics-informed-ml-ext-companion.pdf
   label: 解説 (PDF)
 - kind: demo
   path: demo/clothoid-pinn.html
@@ -34,7 +34,13 @@ items:
   path: demo/fast-solve.html
   label: 条件付き PINN と作用素学習 (問題5・6)
 - kind: report
-  path: report/physics-informed-ml-ext-references.html
+  path: references/
   label: 文献ガイド (解説文で引いた文献の解説)
+moved:
+  talk/physics-informed-ml-ext.html: slide/
+  talk/physics-informed-ml-ext-handout.pdf: slide/physics-informed-ml-ext-handout.pdf
+  report/physics-informed-ml-ext-companion.html: companion/
+  report/physics-informed-ml-ext-companion.pdf: companion/physics-informed-ml-ext-companion.pdf
+  report/physics-informed-ml-ext-references.html: references/
 id: physics-informed-ml-ext
-updated: 2026-12-25
+updated: 2026-12-29

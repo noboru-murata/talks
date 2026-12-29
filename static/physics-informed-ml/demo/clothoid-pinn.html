@@ -69,6 +69,8 @@ td.p{color:var(--pinn)}
 .chart{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;min-width:0}
 .chart h3{margin:0 0 4px;font-size:13px;font-weight:600}
 .chart p{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.chart h3 .chip{font-weight:400;padding:0 9px;margin-left:6px}
+td.q{color:var(--bad)}
 .chart canvas{display:block;width:100%;height:190px}
 .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;font-size:13px;color:var(--muted)}
 .notes h3{font-size:13px;color:var(--ink);margin:0 0 4px}
@@ -89,6 +91,12 @@ body.embed .legend{padding:5px 12px}
 body.embed .side{grid-column:2;grid-row:2/4;overflow:auto;gap:12px;align-content:start}
 body.embed .group{gap:7px}
 body.embed .hint{line-height:1.4}
+body.embed.curv .hint,body.embed.curv .sheet .tb,body.embed.curv #ro tr.x{display:none}   /* 1 画面に収める */
+body.embed #ctl-curv .field label{white-space:nowrap;letter-spacing:-.05em}
+body.embed #ctl-curv .field{grid-template-columns:8em minmax(0,1fr) 5.2em}
+body.embed #ctl-curv .field:has(select){grid-template-columns:8em minmax(0,1fr) 0}
+body.embed #ctl-curv{gap:5px}
+body.embed #ctl-curv~.group .ro td,body.embed #ctl-curv~.group .ro th{padding-block:3px}
 body.embed .charts{grid-column:1;grid-row:3;gap:12px;min-height:0}
 body.embed .chart{padding:6px 10px 8px;display:flex;flex-direction:column;min-height:0}
 body.embed .chart p{display:none}
@@ -99,7 +107,7 @@ body.embed .chart canvas{flex:1 1 0;height:auto;min-height:0}
   <header>
     <div class="eyebrow">Physics-informed ML · 講演「物理を組み込む機械学習」の例題</div>
     <h1>クロソイド PINN 実験室</h1>
-    <p class="lead">講演の例題のうち，問題2 (設計)・問題3 (同定)・問題4 (曲率分布の設計) をブラウザの中で解きます。問題2・3 は曲線の方程式を損失に入れる PINN，問題4 はネットワークが曲率の変化率だけを出力し，積分層と射影で方程式と終点の条件を厳密に満たす方法です。計算はすべてこのブラウザ内で行われます。</p>
+    <p class="lead">講演の例題のうち，問題2 (設計)・問題3 (同定)・問題4 (曲率分布の設計) をブラウザの中で解きます。問題2・3 は曲線の方程式を損失に入れる PINN，問題4 では，条件をすべて損失で課す「罰則」の方法と，積分層と射影で方程式と終点の条件を厳密に満たす「構造」の方法を並べて比べられます。計算はすべてこのブラウザ内で行われます。</p>
   </header>
 
   <div class="tabs" role="tablist">
@@ -145,6 +153,8 @@ body.embed .chart canvas{flex:1 1 0;height:auto;min-height:0}
         <p class="hint">直線 → クロソイド → 円弧 → クロソイド → 直線の曲線から，終点の位置・方位・曲率 (0) を作ります。区間の構成は学習側に教えません。</p>
         <div class="field"><label for="csm">滑らかさ L_s</label><select id="csm"><option value="L1" selected>L1（∫|κ''|）</option><option value="L2">L2（∫κ''²）</option></select><span></span></div>
         <label class="check"><input type="checkbox" id="ccap" checked> 最小半径の罰則 L_c を損失に含める</label>
+        <div class="field"><label for="cmeth">方法</label><select id="cmeth"><option value="both">罰則と構造を並べる</option><option value="soft">罰則（すべて損失で課す）</option><option value="hard">構造（積分層と射影）</option></select><span></span></div>
+        <div class="field" id="f-cwb"><label for="cwb">罰則の w_b</label><select id="cwb"><option value="1">1（終点をゆるく）</option><option value="10" selected>10（スライドと同じ）</option><option value="100">100（終点をきつく）</option></select><span></span></div>
       </div>
 
       <div class="group">
@@ -167,7 +177,7 @@ body.embed .chart canvas{flex:1 1 0;height:auto;min-height:0}
 
   <div class="charts">
     <div class="chart">
-      <h3>損失の推移</h3>
+      <h3><span id="loss-title">損失の推移</span><span id="cchart" hidden><button class="chip" id="cc-dev" aria-pressed="true">位置のずれ</button><button class="chip" id="cc-loss" aria-pressed="false">損失の推移</button></span></h3>
       <p id="loss-note">縦軸は log₁₀。破線の位置で Adam から L-BFGS に切り替え。</p>
       <canvas id="loss" aria-label="損失の推移"></canvas>
     </div>
@@ -390,7 +400,48 @@ function curvProblem(S1,S2,S3,R,n=201){const L=S1+S2+S3,KM=1/R,dt=1/(n-1);
   const stT=integrate(jt,L,dt);const tgt=endState(stT,L);tgt[0]=0;
   const B=[];for(let i=0;i<n;i++)B.push(legendre(i*dt));
   return {n,L,KM,tgt,B,kTrue:stT.k,truth:stT,S1,S2,S3,R,smooth:'L1',cap:true,wc:1e5};}
-if(typeof module!=='undefined')Object.assign(module.exports,{makeMLP,mlpFwd,mlpBwd,mlpZeros,curvLossGrad,mlpAdam,mlpAdamStep,curvProblem,integrate,project,endState,endJac,cumtrapz,cumtrapzAdj,MKEYS});
+// ===== 問題4 (罰則の方法): NN が (x, y, φ, κ) を出力し，方程式・両端・滑らかさ・最小半径をすべて損失で課す =====
+// f = (f1..f4)(t)，x = L f1，y = L f2，φ = f3，κ = KM f4．損失は code/ladder/stage4.py の run_A と同じ形
+//   L = L_r + w_b L_b + w_s L_s + w_c L_c．κ'' だけは自動微分でなく格子の 2 階差分で求める
+function makeSoft(H,seed){const r=rng(seed),P={H};const xav=(fi,fo)=>Math.sqrt(2/(fi+fo));
+  P.W1=new Float64Array(H).map(()=>gauss(r)*xav(1,H));P.b1=new Float64Array(H);
+  P.W2=new Float64Array(H*H).map(()=>gauss(r)*xav(H,H));P.b2=new Float64Array(H);
+  P.W3=new Float64Array(4*H).map(()=>gauss(r)*xav(H,4));P.b3=new Float64Array(4);return P;}
+function softWork(n,H){const F=m=>new Float64Array(m);
+  return {a1:F(n*H),d1:F(n*H),a2:F(n*H),z2:F(n*H),d2:F(n*H),o:F(4*n),d:F(4*n),go:F(4*n),gd:F(4*n),u:F(H),du:F(H),v:F(H),dv:F(H)};}
+function softFwd(P,n,w){const H=P.H,{W1,b1,W2,b2,W3,b3}=P,{a1,d1,a2,z2,d2,o,d}=w;
+  for(let i=0;i<n;i++){const t=i/(n-1),q=i*H;
+    for(let k=0;k<H;k++){const a=Math.tanh(W1[k]*t+b1[k]);a1[q+k]=a;d1[q+k]=(1-a*a)*W1[k];}
+    for(let k=0;k<H;k++){let z=b2[k],dz=0;const r=k*H;for(let m=0;m<H;m++){const c=W2[r+m];z+=c*a1[q+m];dz+=c*d1[q+m];}
+      const a=Math.tanh(z);a2[q+k]=a;z2[q+k]=dz;d2[q+k]=(1-a*a)*dz;}
+    for(let c=0;c<4;c++){let v=b3[c],dv=0;const r=c*H;for(let m=0;m<H;m++){v+=W3[r+m]*a2[q+m];dv+=W3[r+m]*d2[q+m];}o[4*i+c]=v;d[4*i+c]=dv;}}}
+function softBwd(P,n,w,G){const H=P.H,{W1,W2,W3}=P,{a1,d1,a2,z2,d2,go,gd,u,du,v,dv}=w;   // u, du: 上の層の値と微分の勾配
+  for(let i=0;i<n;i++){const t=i/(n-1),q=i*H;u.fill(0);du.fill(0);v.fill(0);dv.fill(0);
+    for(let c=0;c<4;c++){const g=go[4*i+c],h=gd[4*i+c],r=c*H;G.b3[c]+=g;
+      for(let m=0;m<H;m++){G.W3[r+m]+=g*a2[q+m]+h*d2[q+m];u[m]+=W3[r+m]*g;du[m]+=W3[r+m]*h;}}
+    for(let k=0;k<H;k++){const a=a2[q+k],s=1-a*a,gz=s*(u[k]-2*a*du[k]*z2[q+k]),gdz=s*du[k],r=k*H;G.b2[k]+=gz;
+      for(let m=0;m<H;m++){G.W2[r+m]+=gz*a1[q+m]+gdz*d1[q+m];v[m]+=W2[r+m]*gz;dv[m]+=W2[r+m]*gdz;}}
+    for(let k=0;k<H;k++){const a=a1[q+k],s=1-a*a,gdz=s*dv[k],gz=s*(v[k]-2*a*dv[k]*W1[k]);G.W1[k]+=gz*t+gdz;G.b1[k]+=gz;}}}
+function softLossGrad(P,prob,G,w){const n=prob.n,L=prob.L,KM=prob.KM,dt=1/(n-1),W=prob.soft;
+  for(const k of MKEYS)G[k].fill(0);softFwd(P,n,w);const {o,d,go,gd}=w;go.fill(0);gd.fill(0);
+  let Lr=0,Lb=0,Ls=0,Lc=0,res=0;const sc=2/(3*n);
+  for(let i=0;i<n;i++){const q=4*i,cs=Math.cos(o[q+2]),sn=Math.sin(o[q+2]);
+    const rx=d[q]-cs,ry=d[q+1]-sn,rp=d[q+2]-L*KM*o[q+3];Lr+=(rx*rx+ry*ry+rp*rp)/(3*n);res=Math.max(res,Math.hypot(rx,ry));
+    gd[q]+=sc*rx;gd[q+1]+=sc*ry;gd[q+2]+=sc*rp;go[q+2]+=sc*(rx*sn-ry*cs);go[q+3]-=sc*rp*L*KM;
+    if(prob.cap){const e=Math.abs(o[q+3])-1;if(e>0){Lc+=e*e/n;go[q+3]+=prob.wc*2*e*Math.sign(o[q+3])/n;}}}
+  // 両端: 始点 (0,0,0,0)，終点 tgt = (κL, φ, x/L, y/L)
+  const end=(q,c,v)=>{const e=o[q+c]-v;Lb+=e*e;go[q+c]+=2*W.wb*e;};
+  for(let c=0;c<4;c++)end(0,c,0);
+  const e=4*(n-1),T=prob.tgt;end(e,3,T[0]/(L*KM));end(e,2,T[1]);end(e,0,T[2]);end(e,1,T[3]);
+  // 滑らかさ: f4 の 2 階差分
+  const h2=dt*dt,m=n-2;for(let i=1;i<n-1;i++){const a=4*i+3,k=(o[a+4]-2*o[a]+o[a-4])/h2;let g;
+    if(prob.smooth==='L1'){Ls+=Math.abs(k)/m;g=Math.sign(k)/m;}else{Ls+=k*k/m;g=2*k/m;}
+    g*=W.ws/h2;go[a+4]+=g;go[a]-=2*g;go[a-4]+=g;}
+  softBwd(P,n,w,G);
+  const F=()=>new Float64Array(n),st={x:F(),y:F(),ph:F(),k:F()};
+  for(let i=0;i<n;i++){const q=4*i;st.x[i]=L*o[q];st.y[i]=L*o[q+1];st.ph[i]=o[q+2];st.k[i]=KM*o[q+3];}
+  return {L:Lr+W.wb*Lb+W.ws*Ls+(prob.cap?prob.wc*Lc:0),Lr,Lb,Ls,Lc,res,st};}
+if(typeof module!=='undefined')Object.assign(module.exports,{makeSoft,softWork,softFwd,softBwd,softLossGrad,makeMLP,mlpFwd,mlpBwd,mlpZeros,curvLossGrad,mlpAdam,mlpAdamStep,curvProblem,integrate,project,endState,endJac,cumtrapz,cumtrapzAdj,MKEYS});
 
 </script>
 <script>
@@ -405,7 +456,8 @@ const REF_INV=integ(0,1/TRUE.R,TRUE.L,400);
 let mode='design';
 const st={x1:79.433,y1:7.075,t1:15.279};
 let job=null,hist=[],net=null,par=null,classical=null,invData=null,nls=null,switchAt=null;
-const cst={s1:40,s2:30,r:100};let cprob=null,cnet=null,ccache=null,cout=null;
+const cst={s1:40,s2:30,r:100};let cprob=null,cnet=null,ccache=null,cout=null,snet=null,swork=null,sout=null,cchart='dev';
+const hasH=()=>$('cmeth').value!=='soft',hasS=()=>$('cmeth').value!=='hard';   // 構造の方法・罰則の方法を動かすか
 
 // ---------- presets ----------
 const PRESETS=[['緩和曲線 R=150, L=80',79.433,7.075,15.279],['一般の G1 問題',100,40,60],['急な右カーブ',60,-30,-80],['変曲を含む',80,30,-20]];
@@ -418,7 +470,7 @@ for(const k of ['x1','y1','t1']){
   $(k+'r').addEventListener('input',e=>{stopJob();st[k]=+e.target.value;syncInputs();resetModel();});
   $(k).addEventListener('change',e=>{const v=+e.target.value;if(Number.isFinite(v)){stopJob();st[k]=v;syncInputs();resetModel();}});
 }
-for(const k of ['smax','sigma','wd','seed','phys','csm','ccap'])$(k).addEventListener('change',()=>{stopJob();resetModel();});
+for(const k of ['smax','sigma','wd','seed','phys','csm','ccap','cmeth','cwb'])$(k).addEventListener('change',()=>{stopJob();resetModel();});
 function syncCurv(){for(const [k,id] of [['s1','cs1'],['s2','cs2'],['r','cr']]){$(id).value=cst[k];$(id+'r').value=cst[k];}}
 for(const [k,id] of [['s1','cs1'],['s2','cs2'],['r','cr']]){
   $(id+'r').addEventListener('input',e=>{stopJob();cst[k]=+e.target.value;syncCurv();resetModel();});
@@ -435,17 +487,20 @@ const NOTES={
     loss:"L = L_r + w_d L_d",
     terms:"L_r: 方程式の残差の 2 乗平均．L_d: 測点での位置のずれの 2 乗平均．w_d はデータの重み (スライドでは 10, 100, 1000 を比較)．",
     net:"MLP (tanh 2 層 × 24)，コロケーション点 128．未知の係数 A もネットワークの重みと一緒に学習．Adam の後に L-BFGS．最小二乗は「κ = s/A²」の方程式に A だけを当てはめる古典的な推定．"},
-  curv:{model:"j = dκ/dt を積分:  κ → φ → (x, y)．jp = j + Σ c_m P_m(t) で終点 4 条件を満たす",
-    loss:"L = L_s + w_c L_c,   w_c = 10⁵",
-    terms:"L_s: 滑らかさ (曲率の 2 階微分の L1 か L2)．L_c: 最小半径 |κ| ≤ 1/R_min を超えた分の 2 乗 (ReLU)．方程式 (L_r) と終点 (L_b) は積分層と射影で厳密に満たすので損失に入らない．",
-    net:"MLP (tanh 2 層 × 32，最終層を 0 で初期化) が j = dκ/dt を出力．台形則の積分層と，ルジャンドル多項式 4 本の補正 (Gauss–Newton 法) による射影．射影を通した勾配は陰関数の微分で計算．Adam 3,000 回．"}};
+  curv:{model:"構造: j = dκ/dt を積分して κ → φ → (x, y)．jp = j + Σ c_m P_m(t) で終点 4 条件を満たす",
+    loss:"構造: L = L_s + w_c L_c     罰則: L = L_r + w_b L_b + w_s L_s + w_c L_c     (w_s = 10⁻⁴, w_c = 10⁵)",
+    terms:"L_s: 滑らかさ (曲率の 2 階微分の L1 か L2)．L_c: 最小半径 |κ| ≤ 1/R_min を超えた分の 2 乗 (ReLU)．構造の方法では方程式 (L_r) と両端 (L_b) を積分層と射影で満たすので損失に入らない．罰則の方法では 4 つの項が引っ張り合い，w_b を大きくすると終点は合うが曲率が崩れ，小さくするとその逆になる．",
+    net:"MLP (tanh 2 層 × 32，最終層を 0 で初期化) が j = dκ/dt を出力．台形則の積分層と，ルジャンドル多項式 4 本の補正 (Gauss–Newton 法) による射影．射影を通した勾配は陰関数の微分で計算．罰則の方法は同じ大きさの MLP が (x, y, φ, κ) を出力．どちらも格子 201 点，Adam 3,000 回．(スライドの実験より小さいネットワークと少ない反復なので，値はスライドの表と違う)"}};
 function setNotes(){const N=NOTES[mode];$('eq-model').textContent=N.model;$('eq-loss').textContent=N.loss;$('eq-terms').textContent=N.terms;$('net-desc').textContent=N.net;
-  $('loss-note').textContent=mode==='curv'?'縦軸は log₁₀。滑らかさ L_s と制約の罰則 L_c (重みを掛ける前) の推移。':'縦軸は log₁₀。破線の位置で Adam から L-BFGS に切り替え。';
+  $('loss-note').textContent=mode==='curv'?'位置のずれ: 真の複合曲線の同じ弧長の点との距離 (縦軸は対数)。損失: 重みを掛ける前の各項の推移。':'縦軸は log₁₀。破線の位置で Adam から L-BFGS に切り替え。';
   $('kap-note').textContent=mode==='curv'?'破線は真の複合曲線，点線は最小半径に対応する曲率の上限。L1 は区分線形 (クロソイドと円弧) を好む。':'クロソイドなら直線になる。PINN はネットワークの出力 φ を自動微分して描画。';}
 function setMode(m){stopJob();mode=m;for(const k of ['design','inverse','curv']){$('tab-'+k).setAttribute('aria-selected',m===k);$('ctl-'+k).hidden=m!==k;}
+  document.body.classList.toggle('curv',m==='curv');$('cchart').hidden=m!=='curv';$('loss-title').hidden=m==='curv';
   setNotes();
   if(!EMB)try{localStorage.setItem('clothoid-tab',m);}catch(e){}
   resetModel();}
+for(const k of ['dev','loss'])$('cc-'+k).onclick=()=>{cchart=k;syncChart();drawLoss();};
+function syncChart(){for(const k of ['dev','loss'])$('cc-'+k).setAttribute('aria-pressed',cchart===k);}
 $('tab-design').onclick=()=>setMode('design');$('tab-inverse').onclick=()=>setMode('inverse');$('tab-curv').onclick=()=>setMode('curv');
 
 // ---------- model setup ----------
@@ -459,8 +514,9 @@ function nlsA(d){// golden-section on A for the classical model kappa = s/A^2
 function problem(){if(mode==='design'){const D=scaleD();return {mode:'design',X1:st.x1/D,Y1:st.y1/D,TH1:st.t1*DEG,w:10};}
   const L=TRUE.L;return {mode:'inverse',physics:$('phys').checked,wd:+$('wd').value,td:invData.s.map(s=>s/L),xo:invData.x.map(v=>v/L),yo:invData.y.map(v=>v/L)};}
 function resetCurv(){cprob=curvProblem(cst.s1,cst.s2,cst.s1,cst.r);cprob.smooth=$('csm').value;cprob.cap=$('ccap').checked;
-  cnet=makeMLP(32,1);ccache={c:null};cout=curvLossGrad(cnet,cprob,mlpZeros(cnet),ccache);hist=[];switchAt=null;job=null;render();}
-function resetModel(){if(mode==='curv'){resetCurv();return;}
+  cnet=makeMLP(32,1);ccache={c:null};cout=curvLossGrad(cnet,cprob,mlpZeros(cnet),ccache);
+  cprob.soft={wb:+$('cwb').value,ws:1e-4};snet=makeSoft(32,1);swork=softWork(cprob.n,32);sout=softLossGrad(snet,cprob,mlpZeros(snet),swork);$('f-cwb').hidden=!hasS();hist=[];switchAt=null;job=null;render();}
+function resetModel(){$('run').textContent='学習を開始';if(mode==='curv'){resetCurv();return;}
   const seed=mode==='inverse'?Math.max(1,Math.round(+$('seed').value)||1):1;
   net=makeNet(24,seed);par=mode==='design'?new Float64Array(3):new Float64Array([Math.log(0.01)]);hist=[];switchAt=null;
   if(mode==='design'){classical=classicalG1(st.x1,st.y1,st.t1*DEG);}else{invData=makeInvData();nls=nlsA(invData);}
@@ -468,15 +524,19 @@ function resetModel(){if(mode==='curv'){resetCurv();return;}
 
 // ---------- training loop ----------
 function startJob(){if(job&&job.done)resetModel();
-  if(mode==='curv'){if(!job)job={i:0,phase:'adam',cfg:CFG.curv,adam:mlpAdam(cnet),G:mlpZeros(cnet),last:null,done:false};
+  if(mode==='curv'){if(!job)job={i:0,phase:'adam',cfg:CFG.curv,adam:mlpAdam(cnet),G:mlpZeros(cnet),sadam:mlpAdam(snet),sG:mlpZeros(snet),last:null,done:false};
     job.running=true;$('run').disabled=true;$('stop').disabled=false;tick();return;}
   const prob=problem(),cfg=CFG[mode];
   if(!job){job={i:0,phase:'adam',prob,cfg,adam:makeAdam(net,par),G:zerosLike(net),gp:new Float64Array(par.length),lb:null,last:null,done:false,t0:performance.now()};}
   job.running=true;$('run').disabled=true;$('stop').disabled=false;tick();}
 function stopJob(){if(job)job.running=false;$('run').disabled=false;$('stop').disabled=true;}
 function tick(){if(!job||!job.running)return;const t0=performance.now(),j=job;
-  if(mode==='curv'){while(performance.now()-t0<14&&!j.done){cout=curvLossGrad(cnet,cprob,j.G,ccache);j.last={Lr:cout.Ls,Lb:cout.Lc};
-      mlpAdamStep(j.adam,cnet,j.G,j.cfg.lr(j.i,j.cfg.adam));j.i++;if(j.i%10===0)hist.push([j.i,cout.Ls,cout.Lc]);if(j.i>=j.cfg.adam){j.done=true;cout=curvLossGrad(cnet,cprob,mlpZeros(cnet),ccache);}}
+  if(mode==='curv'){while(performance.now()-t0<14&&!j.done){const lr=j.cfg.lr(j.i,j.cfg.adam);
+      if(hasH()){cout=curvLossGrad(cnet,cprob,j.G,ccache);mlpAdamStep(j.adam,cnet,j.G,lr);}
+      if(hasS()){sout=softLossGrad(snet,cprob,j.sG,swork);mlpAdamStep(j.sadam,snet,j.sG,lr);}
+      j.last=hasH()?{Lr:cout.Ls,Lb:cout.Lc}:{Lr:sout.Lr,Lb:sout.Lb};j.i++;
+      if(j.i%10===0)hist.push([j.i,cout.Ls,cout.Lc,sout.Lr,sout.Lb,sout.Ls]);
+      if(j.i>=j.cfg.adam){j.done=true;if(hasH())cout=curvLossGrad(cnet,cprob,mlpZeros(cnet),ccache);if(hasS())sout=softLossGrad(snet,cprob,mlpZeros(snet),swork);}}
     render();if(j.done){stopJob();$('run').textContent='もう一度学習';return;}requestAnimationFrame(tick);return;}
   while(performance.now()-t0<14&&!j.done){
     if(j.phase==='adam'){j.last=lossGrad(net,par,j.prob,T,j.G,j.gp);adamStep(j.adam,net,j.G,par,j.gp,j.cfg.lr(j.i,j.cfg.adam));j.i++;
@@ -487,7 +547,7 @@ function tick(){if(!job||!job.running)return;const t0=performance.now(),j=job;
   render();
   if(j.done){stopJob();$('run').textContent='もう一度学習';return;}
   requestAnimationFrame(tick);}
-$('run').onclick=()=>{$('run').textContent='学習を再開';startJob();};
+$('run').onclick=()=>{startJob();$('run').textContent='学習を再開';};
 $('stop').onclick=()=>stopJob();
 $('reset').onclick=()=>{stopJob();$('run').textContent='学習を開始';resetModel();};
 
@@ -503,10 +563,10 @@ function setupCanvas(cv){const r=cv.getBoundingClientRect(),dpr=window.devicePix
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);return {g,W:r.width,H:r.height};}
 let view=null;
 
-function curvPts(){const n=cprob.n,L=cprob.L,o=[],t=[];for(let i=0;i<n;i++){o.push({x:cout.st.x[i],y:cout.st.y[i]});t.push({x:cprob.truth.x[i],y:cprob.truth.y[i]});}return {o,t};}
+const ptsOf=q=>Array.from(q.x,(x,i)=>({x,y:q.y[i]}));
 function drawPlanCurv(){const cv=$('plan');const {g,W,H}=setupCanvas(cv);
   const C={grid:css('--grid'),rule:css('--rule'),ink:css('--ink'),muted:css('--muted'),pinn:css('--pinn'),ref:css('--ref'),tg:css('--target')};
-  g.clearRect(0,0,W,H);const {o,t}=curvPts();const pts=[...o,...t,{x:0,y:0}];
+  g.clearRect(0,0,W,H);const t=ptsOf(cprob.truth),pts=[...t,{x:0,y:0}];   // 枠は真の曲線で決める (罰則の方法の学習の初めの曲線は枠の外に出る)
   let x0=Math.min(...pts.map(p=>p.x)),x1=Math.max(...pts.map(p=>p.x)),y0=Math.min(...pts.map(p=>p.y)),y1=Math.max(...pts.map(p=>p.y));
   const padX=(x1-x0)*0.08+8,padY=(y1-y0)*0.15+10;x0-=padX;x1+=padX;y0-=padY;y1+=padY;
   const s=Math.min((W-56)/(x1-x0),(H-40)/(y1-y0));const cx=(x0+x1)/2,cy=(y0+y1)/2;const X=x=>W/2+16+(x-cx)*s,Y=y=>H/2-6-(y-cy)*s;view=null;
@@ -515,27 +575,33 @@ function drawPlanCurv(){const cv=$('plan');const {g,W,H}=setupCanvas(cv);
   for(let x=gx0;x<=gx1;x+=step){g.strokeStyle=x===0?C.rule:C.grid;g.beginPath();g.moveTo(X(x),0);g.lineTo(X(x),H);g.stroke();if(X(x)>30&&X(x)<W-20)g.fillText(x.toFixed(0),X(x)+3,H-6);}
   for(let y=gy0;y<=gy1;y+=step){g.strokeStyle=y===0?C.rule:C.grid;g.beginPath();g.moveTo(0,Y(y));g.lineTo(W,Y(y));g.stroke();if(Y(y)>14&&Y(y)<H-20)g.fillText(y.toFixed(0),4,Y(y)-3);}
   g.setLineDash([6,5]);g.strokeStyle=C.ref;g.lineWidth=1.5;g.beginPath();t.forEach((p,i)=>i?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y)));g.stroke();g.setLineDash([]);
-  g.strokeStyle=C.pinn;g.lineWidth=3;g.lineJoin='round';g.beginPath();o.forEach((p,i)=>i?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y)));g.stroke();
+  const curve=(o,c)=>{g.strokeStyle=c;g.lineWidth=3;g.lineJoin='round';g.beginPath();o.forEach((p,i)=>i?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y)));g.stroke();};
+  if(hasS())curve(ptsOf(sout.st),css('--bad'));if(hasH())curve(ptsOf(cout.st),C.pinn);
   arrow(g,X(0),Y(0),0,C.ink,26);dot(g,X(0),Y(0),4,C.ink);
   const e=t[t.length-1],phf=cprob.tgt[1];arrow(g,X(e.x),Y(e.y),phf,C.tg,34);dot(g,X(e.x),Y(e.y),6,C.tg);}
 function drawKapCurv(){const {g,W,H}=setupCanvas($('kap'));g.clearRect(0,0,W,H);const m={l:58,r:12,t:10,b:22};
   const n=cprob.n,L=cprob.L,KM=cprob.KM;const sv=i=>i/(n-1)*L;
-  const vals=[...cout.st.k,...cprob.kTrue,KM*1.05,0];let lo=Math.min(...vals),hi=Math.max(...vals);const sp=(hi-lo)||1e-3;lo-=sp*.1;hi+=sp*.1;
+  const vals=[...(hasH()?cout.st.k:[]),...(hasS()?sout.st.k:[]),...cprob.kTrue,KM*1.05,0].map(v=>Math.max(-KM,Math.min(2*KM,v)));let lo=Math.min(...vals),hi=Math.max(...vals);const sp=(hi-lo)||1e-3;lo-=sp*.1;hi+=sp*.1;
   const {X,Y}=axes(g,W,H,m,[0,L*1.02],[lo,hi],v=>v+' m',v=>(v*1000).toFixed(1)+'‰');
   g.save();g.beginPath();g.rect(m.l,m.t,W-m.l-m.r,H-m.t-m.b);g.clip();
-  g.strokeStyle=css('--bad');g.globalAlpha=.6;g.setLineDash([2,4]);g.lineWidth=1.2;g.beginPath();g.moveTo(X(0),Y(KM));g.lineTo(X(L),Y(KM));g.stroke();g.globalAlpha=1;
+  g.strokeStyle=css('--muted');g.setLineDash([2,4]);g.lineWidth=1.2;g.beginPath();g.moveTo(X(0),Y(KM));g.lineTo(X(L),Y(KM));g.stroke();
   g.strokeStyle=css('--ref');g.lineWidth=1.5;g.setLineDash([6,5]);g.beginPath();for(let i=0;i<n;i++){const x=X(sv(i)),y=Y(cprob.kTrue[i]);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();g.setLineDash([]);
-  g.strokeStyle=css('--pinn');g.lineWidth=2.5;g.beginPath();for(let i=0;i<n;i++){const x=X(sv(i)),y=Y(cout.st.k[i]);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();g.restore();
-  g.fillStyle=css('--muted');g.font='11px '+css('--f-body');g.fillText('κ [1/m]（‰ = 10⁻³）',m.l+6,m.t+12);}
-function drawReadoutCurv(){const n=cprob.n,L=cprob.L,KM=cprob.KM;let kd=0,km=0;for(let i=0;i<n;i++){kd=Math.max(kd,Math.abs(cout.st.k[i]-cprob.kTrue[i]));km=Math.max(km,Math.abs(cout.st.k[i]));}
-  const E=endState(cout.st,L),T=cprob.tgt;const pos=Math.hypot((E[2]-T[2])*L,(E[3]-T[3])*L);
-  const rows=[['終点の位置のずれ [m]',pos<1e-9?'< 1e-9':fmt(pos,4),'0'],['終点の方位のずれ [°]',fmt(Math.abs(E[1]-T[1])/DEG,6),'0'],
-    ['曲率の最大誤差 (1/R_min 比)',(100*kd/KM).toFixed(1)+' %','0 %'],['最大曲率 × R_min',fmt(km/KM,3),'1'],['滑らかさ L_s',fmt(cout.Ls,3),'—'],['曲線長 L [m]',fmt(L,1),fmt(L,1)]];
-  $('ro').innerHTML='<thead><tr><th></th><th>学習</th><th>真値</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${r[0]}</td><td class="p">${r[1]}</td><td>${r[2]}</td></tr>`).join('')+'</tbody>';
-  $('ro-note').textContent='終点の条件は射影で常に満たされる (学習の途中でも)。曲率の誤差は真の複合曲線との差。';}
+  const line=(k,c)=>{g.strokeStyle=c;g.lineWidth=2.5;g.beginPath();for(let i=0;i<n;i++){const x=X(sv(i)),y=Y(k[i]);i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();};
+  if(hasS())line(sout.st.k,css('--bad'));if(hasH())line(cout.st.k,css('--pinn'));g.restore();
+  g.fillStyle=css('--muted');g.font='11px '+css('--f-body');g.textAlign='center';g.fillText('κ [1/m]（‰ = 10⁻³）',(m.l+W-m.r)/2,H-m.b-26);g.textAlign='left';}
+function evalCurv(o,soft){const n=cprob.n,L=cprob.L,KM=cprob.KM,E=endState(o.st,L),T=cprob.tgt;let kd=0,km=0;
+  for(let i=0;i<n;i++){kd=Math.max(kd,Math.abs(o.st.k[i]-cprob.kTrue[i]));km=Math.max(km,Math.abs(o.st.k[i]));}
+  const pos=Math.hypot((E[2]-T[2])*L,(E[3]-T[3])*L),head=Math.abs(E[1]-T[1])/DEG;
+  return [pos<1e-9?'< 1e-9':pos.toFixed(3),head<1e-9?'< 1e-9':head.toFixed(2),soft?(100*o.res).toFixed(1)+' %':'0 %',(100*kd/KM).toFixed(1)+' %',(km/KM).toFixed(3),o.Ls.toFixed(2)];}
+function drawReadoutCurv(){const kt=cprob.kTrue,n=cprob.n;let lt=0;
+  for(let i=1;i<n-1;i++){const d=(kt[i+1]-2*kt[i]+kt[i-1])*(n-1)*(n-1)/cprob.KM;lt+=(cprob.smooth==='L1'?Math.abs(d):d*d)/(n-2);}
+  const names=['終点の位置のずれ [m]','終点の方位のずれ [°]','方程式のずれ (最大)','曲率の誤差 (最大)','最大曲率 × R_min','滑らかさ L_s'];
+  const cols=[];if(hasS())cols.push(['罰則','q',evalCurv(sout,true)]);if(hasH())cols.push(['構造','p',evalCurv(cout,false)]);cols.push(['真値','',['0','0','0 %','0 %','1',lt.toFixed(2)]]);
+  $('ro').innerHTML='<thead><tr><th></th>'+cols.map(c=>`<th>${c[0]}</th>`).join('')+'</tr></thead><tbody>'+names.map((m,i)=>`<tr class="${i>3?'x':''}"><td>${m}</td>`+cols.map(c=>`<td class="${c[1]}">${c[2][i]}</td>`).join('')+'</tr>').join('')+'</tbody>';
+  $('ro-note').textContent=(hasS()?'罰則は w_b を変えると，終点か曲率のどちらかが合わなくなる。':'')+(hasH()?'構造は学習の途中でも終点の条件を満たす。':'');}
 function render(){if(mode==='curv'){drawPlanCurv();drawLoss();drawKapCurv();drawReadoutCurv();drawStatus();drawLegend();return;}
   drawPlan();drawLoss();drawKap();drawReadout();drawStatus();drawLegend();}
-function drawLegend(){const items=mode==='curv'?[['var(--pinn)','学習した曲線'],['var(--ref)','真の複合曲線',true],['var(--target)','終点の条件']]:mode==='design'?[['var(--pinn)','PINN の解'],['var(--ref)','古典解（シューティング）',true],['var(--target)','終点条件']]:
+function drawLegend(){const items=mode==='curv'?[...(hasS()?[['var(--bad)','罰則の方法']]:[]),...(hasH()?[['var(--pinn)','構造の方法']]:[]),['var(--ref)','真の複合曲線',true],['var(--target)','終点の条件']]:mode==='design'?[['var(--pinn)','PINN の解'],['var(--ref)','古典解（シューティング）',true],['var(--target)','終点条件']]:
   [[$('phys').checked?'var(--pinn)':'var(--bad)',$('phys').checked?'PINN の解':'データだけの NN'],['var(--ref)','真の線形',true],['var(--target)','測量点']];
   $('legend').innerHTML=items.map(([c,t,d])=>`<span><i style="border-top-color:${c};${d?'border-top-style:dashed':''}"></i>${t}</span>`).join('');}
 function drawPlan(){const cv=$('plan');const {g,W,H}=setupCanvas(cv);
@@ -578,21 +644,42 @@ function drawPlan(){const cv=$('plan');const {g,W,H}=setupCanvas(cv);
 function arrow(g,x,y,a,c,len){const ex=x+Math.cos(a)*len,ey=y-Math.sin(a)*len;g.strokeStyle=c;g.fillStyle=c;g.lineWidth=2;g.beginPath();g.moveTo(x,y);g.lineTo(ex,ey);g.stroke();
   const h=7;g.beginPath();g.moveTo(ex,ey);g.lineTo(ex-h*Math.cos(a-0.4),ey+h*Math.sin(a-0.4));g.lineTo(ex-h*Math.cos(a+0.4),ey+h*Math.sin(a+0.4));g.closePath();g.fill();}
 function dot(g,x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill();}
-function axes(g,W,H,m,xr,yr,xl,yl,ylog){const C={grid:css('--grid'),muted:css('--muted'),rule:css('--rule')};g.font='11px '+css('--f-mono');g.fillStyle=C.muted;g.lineWidth=1;
+function axes(g,W,H,m,xr,yr,xl,yl,ylog,ylt){const C={grid:css('--grid'),muted:css('--muted'),rule:css('--rule')};g.font='11px '+css('--f-mono');g.fillStyle=C.muted;g.lineWidth=1;
   const X=v=>m.l+(v-xr[0])/(xr[1]-xr[0])*(W-m.l-m.r),Y=v=>H-m.b-(v-yr[0])/(yr[1]-yr[0])*(H-m.t-m.b);
   const nice=(a,b,n)=>{const r=(b-a)/n,p=Math.pow(10,Math.floor(Math.log10(r))),f=r/p;const st=(f<1.5?1:f<3?2:f<7?5:10)*p;const o=[];for(let v=Math.ceil(a/st)*st;v<=b+st*1e-6;v+=st)o.push(+v.toPrecision(12));return o;};
   const nd=Math.floor(yr[1])-Math.ceil(yr[0])+1,sk=Math.max(1,Math.ceil(nd/6));const yt=ylog?Array.from({length:nd},(_,i)=>Math.ceil(yr[0])+i).filter(v=>v%sk===0):nice(yr[0],yr[1],4);
-  yt.forEach(v=>{g.strokeStyle=C.grid;g.beginPath();g.moveTo(m.l,Y(v));g.lineTo(W-m.r,Y(v));g.stroke();g.textAlign='right';g.fillText(ylog?'1e'+v:yl(v),m.l-4,Y(v)+4);});
+  yt.forEach(v=>{g.strokeStyle=C.grid;g.beginPath();g.moveTo(m.l,Y(v));g.lineTo(W-m.r,Y(v));g.stroke();g.textAlign='right';g.fillText(ylt?ylt(v):ylog?'1e'+v:yl(v),m.l-4,Y(v)+4);});
   nice(xr[0],xr[1],5).forEach(v=>{g.textAlign='center';g.fillText(xl(v),X(v),H-m.b+14);});g.textAlign='left';
   g.strokeStyle=C.rule;g.beginPath();g.moveTo(m.l,m.t);g.lineTo(m.l,H-m.b);g.lineTo(W-m.r,H-m.b);g.stroke();return {X,Y};}
-function drawLoss(){const {g,W,H}=setupCanvas($('loss'));g.clearRect(0,0,W,H);const m={l:46,r:12,t:10,b:22};
+// 問題4 の左下: 位置のずれ (真の曲線の同じ弧長の点との距離．対数) か，損失の推移
+function drawDevCurv(){const {g,W,H}=setupCanvas($('loss'));g.clearRect(0,0,W,H);const m={l:58,r:12,t:10,b:22},n=cprob.n,L=cprob.L;
+  const U={'-4':'0.1 mm','-3':'1 mm','-2':'1 cm','-1':'10 cm','0':'1 m','1':'10 m'};
+  const {X,Y}=axes(g,W,H,m,[0,L*1.02],[-4,1.4],v=>v+' m',v=>v,true,v=>U[v]);
+  g.save();g.beginPath();g.rect(m.l,m.t,W-m.l-m.r,H-m.t-m.b);g.clip();
+  const line=(q,c,name)=>{g.strokeStyle=c;g.lineWidth=2.5;g.lineJoin='round';g.beginPath();for(let i=0;i<n;i++){const d=Math.hypot(q.x[i]-cprob.truth.x[i],q.y[i]-cprob.truth.y[i]),x=X(i/(n-1)*L),y=Y(Math.log10(Math.max(d,1e-6)));i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();
+    // 色だけに頼らないよう線に名前を添える (真ん中あたりの線の上．枠の上端では下)
+    let hi=-9;for(let i=Math.round(n*.4);i<n*.6;i++)hi=Math.max(hi,Math.log10(Math.max(Math.hypot(q.x[i]-cprob.truth.x[i],q.y[i]-cprob.truth.y[i]),1e-4)));
+    g.fillStyle=c;g.font='600 12px '+css('--f-body');g.textAlign='center';g.fillText(name,X(L/2),Math.max(m.t+(hi>.7?26:12),Y(hi)-7));g.textAlign='left';};
+  if(hasS())line(sout.st,css('--bad'),'罰則');if(hasH())line(cout.st,css('--pinn'),'構造');g.restore();}
+function drawLossCurv(){const {g,W,H}=setupCanvas($('loss'));g.clearRect(0,0,W,H);const m={l:46,r:12,t:24,b:22};
+  const S=[];if(hasH())S.push([1,'--pinn',[],'構造 L_s']);if(hasH()&&!hasS())S.push([2,'--target',[],'構造 L_c']);
+  if(hasS())S.push([3,'--bad',[],'罰則 L_r'],[4,'--bad',[7,4],'L_b'],[5,'--bad',[2,3],'L_s']);
+  const ys=hist.flatMap(h=>S.map(q=>h[q[0]])).filter(v=>v>0).map(Math.log10);
+  const yr=ys.length?[Math.max(-10,Math.floor(Math.min(...ys,-1))),Math.ceil(Math.max(...ys,0))]:[-8,2];
+  const {X,Y}=axes(g,W,H,m,[0,CFG.curv.adam],yr,v=>v>=1000?(v/1000)+'k':v,v=>v,true);
+  g.font='11px '+css('--f-body');let x0=m.l+4;
+  for(const [k,c,d,t] of S){g.strokeStyle=g.fillStyle=css(c);g.lineWidth=2;g.setLineDash(d);g.beginPath();g.moveTo(x0,12);g.lineTo(x0+16,12);g.stroke();
+    g.beginPath();let f=true;for(const h of hist){if(!(h[k]>0))continue;const x=X(h[0]),y=Y(Math.max(yr[0],Math.log10(h[k])));f?g.moveTo(x,y):g.lineTo(x,y);f=false;}g.stroke();g.setLineDash([]);
+    g.fillText(t,x0+19,16);x0+=19+g.measureText(t).width+8;}}
+function drawLoss(){if(mode==='curv'){cchart==='dev'?drawDevCurv():drawLossCurv();return;}
+  const {g,W,H}=setupCanvas($('loss'));g.clearRect(0,0,W,H);const m={l:46,r:12,t:10,b:22};
   const total=CFG[mode].adam+CFG[mode].lb;const ys=hist.flatMap(h=>[h[1],h[2]]).filter(v=>v>0).map(Math.log10);
   const yr=ys.length?[Math.max(-16,Math.floor(Math.min(...ys,-1))),Math.ceil(Math.max(...ys,0))]:[-8,0];
   const {X,Y}=axes(g,W,H,m,[0,total],yr,v=>v>=1000?(v/1000)+'k':v,v=>v,true);
   const xsw=CFG[mode].adam;if(CFG[mode].lb>0){g.strokeStyle=css('--muted');g.setLineDash([3,4]);g.beginPath();g.moveTo(X(xsw),m.t);g.lineTo(X(xsw),H-m.b);g.stroke();g.setLineDash([]);}
   const line=(k,c,w,dash)=>{g.strokeStyle=c;g.lineWidth=w;g.setLineDash(dash||[]);g.beginPath();let f=true;hist.forEach(h=>{if(!(h[k]>0))return;const x=X(h[0]),y=Y(Math.log10(h[k]));f?g.moveTo(x,y):g.lineTo(x,y);f=false;});g.stroke();g.setLineDash([]);};
   const phys=mode!=='inverse'||$('phys').checked;if(phys)line(1,css('--pinn'),2);line(2,css('--target'),2);
-  const lab=mode==='curv'?['滑らかさ L_s','制約 L_c']:mode==='design'?['方程式 L_r','境界 L_b']:['方程式 L_r','データ L_d'];
+  const lab=mode==='design'?['方程式 L_r','境界 L_b']:['方程式 L_r','データ L_d'];
   g.font='11px '+css('--f-body');g.fillStyle=css('--pinn');if(phys)g.fillText(lab[0],m.l+6,m.t+12);g.fillStyle=css('--target');g.fillText(lab[1],m.l+(phys?92:6),m.t+12);}
 function drawKap(){const {g,W,H}=setupCanvas($('kap'));g.clearRect(0,0,W,H);const m={l:58,r:12,t:10,b:22};
   const p=paramsNow(),D=scaleD();let refK;
@@ -622,7 +709,7 @@ function drawReadout(){const p=paramsNow();let rows;
 function drawStatus(){const j=job;const total=CFG[mode].adam+CFG[mode].lb;let ph='待機中',cls='';
   if(j){ph=j.done?'完了':(j.phase==='adam'?'Adam':'L-BFGS');if(j.running)cls='run';}
   const l=j&&j.last;$('status').innerHTML=`<span><span class="pill ${cls}">${ph}</span></span><span>反復 <b>${j?j.i:0}</b> / ${total}</span>`+
-    (l?(mode==='curv'?`<span>L_s <b>${l.Lr.toExponential(2)}</b></span><span>L_c <b>${l.Lb.toExponential(2)}</b></span>`:`<span>L_r <b>${(mode==='design'||$('phys').checked)?l.Lr.toExponential(2):'—'}</b></span><span>${mode==='design'?'L_b':'L_d'} <b>${l.Lb.toExponential(2)}</b></span>`):'');}
+    (l?(mode==='curv'?hasS()?'':`<span>L_s <b>${l.Lr.toExponential(2)}</b></span><span>L_c <b>${l.Lb.toExponential(2)}</b></span>`:`<span>L_r <b>${(mode==='design'||$('phys').checked)?l.Lr.toExponential(2):'—'}</b></span><span>${mode==='design'?'L_b':'L_d'} <b>${l.Lb.toExponential(2)}</b></span>`):'');}
 
 // ---------- drag on plan ----------
 let drag=null;const cv=$('plan');
@@ -639,7 +726,8 @@ new ResizeObserver(()=>render()).observe(document.querySelector('.wrap'));
 syncInputs();syncCurv();
 // URL のハッシュ (または ?query) で頁と設定を指定する．スライドの iframe から使う
 //   mode=design|inverse|curv  embed (1 画面の配置)  theme=light|dark  accent=7A3EAD (強調色)  bg=F6F3F8 (地色)
-//   design: preset=0..3 または x1,y1,t1   inverse: smax,sigma,wd,seed,phys=0|1   curv: s1,s2,r,smooth=L1|L2,cap=0|1
+//   design: preset=0..3 または x1,y1,t1   inverse: smax,sigma,wd,seed,phys=0|1   curv: s1,s2,r,smooth=L1|L2,cap=0|1,
+//           method=both|soft|hard (罰則と構造．省略時は，埋め込みなら hard，単独なら both),wb=1|10|100 (罰則の終点の重み),chart=dev|loss (左下の図)
 function applyParams(){const Q=new URLSearchParams(location.hash.slice(1)||location.search.slice(1));
   document.documentElement.dataset.theme=Q.get('theme')==='dark'?'dark':'light';  // 既定は明 (OS の設定には従わない)
   if(Q.has('accent')){const a='#'+Q.get('accent').replace(/^#/,''),R=document.documentElement.style;R.setProperty('--pinn',a);R.setProperty('--pinn-soft','color-mix(in srgb, '+a+' 13%, transparent)');}
@@ -649,6 +737,7 @@ function applyParams(){const Q=new URLSearchParams(location.hash.slice(1)||locat
   for(const k of ['x1','y1','t1'])if(num(k)!==null)st[k]=num(k);
   const sel=(id,v)=>{if(v!==null&&[...$(id).options].some(o=>o.value===String(v)))$(id).value=String(v);};
   sel('smax',Q.get('smax'));sel('sigma',Q.get('sigma'));sel('wd',Q.get('wd'));sel('csm',Q.get('smooth'));
+  sel('cmeth',Q.get('method')||(EMB?'hard':'both'));sel('cwb',Q.get('wb'));if(['dev','loss'].includes(Q.get('chart')))cchart=Q.get('chart');syncChart();
   if(num('seed')!==null)$('seed').value=num('seed');
   if(Q.has('phys'))$('phys').checked=Q.get('phys')!=='0';
   if(Q.has('cap'))$('ccap').checked=Q.get('cap')!=='0';
