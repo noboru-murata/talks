@@ -1466,7 +1466,7 @@ margin-right: 0; }
 <li><strong>バイアスを実現する技術</strong><br>
 <span class="toc-summary">3 つのバイアスの実現と，支える技術 (自動微分・数値積分・関数近似)．元の提案のもう少し難しい問題も添える</span></li>
 <li><strong>研究の流れとまとめ</strong><br>
-<span class="toc-summary">技術の年表と研究の流れ，講演のまとめ</span></li>
+<span class="toc-summary">技術の年表と研究の流れ，これからの課題，講演のまとめ</span></li>
 </ul>
 </div>
 <style>
@@ -6632,7 +6632,27 @@ Krishnapriyan ら (2021)．Characterizing possible failure modes in PINNs．Neur
 
 </section>
 
-<section id="まとめ" class="title-slide slide level2 center" data-background-color="#17211E">
+<section id="これからの課題" class="title-slide slide level2 center">
+<h2>これからの課題</h2>
+<ul>
+<li><strong>損失の重み</strong>: 自動で決める方法はいくつも提案されているが，決定版はまだ無い．重みによっては誤った解に落ちる <span class="ex">(問題3)</span></li>
+<li><strong>制約の厳密さ</strong>: 形で満たせば重みは要らないが，射影を入れて学習すると不安定になることがある <span class="ex">(問題5)</span>．どこまで形に移すかは問題ごとの判断になる</li>
+<li><strong>計算コスト</strong>: 条件 → 解の写像を学べば 1 件は速いが，学習した条件の外では精度の保証が無い．どの範囲まで学習しておくかが問題になる</li>
+<li><strong>表現の限界</strong>: フーリエ層は両端の段差で振動し <span class="ex">(問題6)</span>，NN は急な変化や細かい振動を学びにくい．どんな問題にも効く対策はまだ無い</li>
+</ul>
+<div class="text-100">
+<div class="callout callout-caution no-icon callout-style-simple">
+<div class="callout-body">
+<div class="callout-content">
+<p>どの課題も，今は問題ごとの工夫で補っている</p>
+</div>
+</div>
+</div>
+</div>
+
+</section>
+
+<section id="main-summary" class="title-slide slide level2 center">
 <h2>まとめ</h2>
 <ol type="1">
 <li>簡単な例題を順に解くと，必要な道具が一つずつ現れる</li>
@@ -6640,7 +6660,7 @@ Krishnapriyan ら (2021)．Characterizing possible failure modes in PINNs．Neur
 <li>微分・積分を含む条件を学習できるのは <strong>自動微分と数値積分</strong> のおかげ</li>
 <li>罰則は手軽，構造は厳密．問題に応じて <strong>ソフトからハードへ</strong> <span class="ex">(問題4: 終点の誤差 4 cm → 10⁻⁹ m 未満)</span></li>
 <li>関数から作用素へ: 「1 回解く」から <strong>「何度でもすぐ解ける」</strong> へ <span class="ex">(問題5: 25 秒 → 0.7 ms)</span></li>
-<li>古典数値解析と <strong>分担する</strong> ．確実に計算できる部分は数値解析，関数の未知と繰り返しは学習に</li>
+<li>古典数値解析と <strong>分担する</strong> ．確実に計算できる部分は数値解析，関数の未知と繰り返しは学習に (<a href="#/app-division">付録</a>)</li>
 </ol>
 <div class="footer">
 <p><a href="https://noboru-murata.github.io/talks/physics-informed-ml-ext/">https://noboru-murata.github.io/talks/physics-informed-ml-ext/</a></p>
@@ -6708,64 +6728,13 @@ Wahba, G. (1990). <em>Spline models for observational data</em>. <span>Society f
 </section>
 </section>
 <section>
-<section id="付録-課題と使い分け" class="title-slide slide level1 toc-skip center">
-<h1>付録: 課題と使い分け</h1>
+<section id="付録-数値解析との使い分け" class="title-slide slide level1 toc-skip center">
+<h1>付録: 数値解析との使い分け</h1>
 
 </section>
-<section id="課題と研究動向" class="title-slide slide level2 center">
-<h2>課題と研究動向</h2>
-<div class="tbl-key">
-<table class="caption-top">
-<colgroup>
-<col style="width: 22%">
-<col style="width: 34%">
-<col style="width: 42%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>課題</th>
-<th>例題で見えたこと</th>
-<th>主な対策</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>損失の重みと最適化</td>
-<td>重みで結果が大きく変わる．収束が遅い</td>
-<td>重みの自動調整，Adam → L-BFGS，無次元化</td>
-</tr>
-<tr class="even">
-<td>制約の厳密さ</td>
-<td>罰則では終点や上限をわずかに破る</td>
-<td>積分層・射影 (構造で満たす)，凸最適化との分担</td>
-</tr>
-<tr class="odd">
-<td>計算コスト</td>
-<td>1 件ごとの学習は古典解法より遅い</td>
-<td>条件付き PINN・作用素学習 (学習は一度，推論は速い)</td>
-</tr>
-<tr class="even">
-<td>表現の限界</td>
-<td>開曲線ではフーリエ層の端が振動しうる</td>
-<td>端の処理，何を出力にするかの選択</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="text-100">
-<div class="callout callout-caution no-icon callout-style-simple">
-<div class="callout-body">
-<div class="callout-content">
-<p>罰則の弱点は構造で，1 件ごとの学習の重さは作用素学習で補う</p>
-</div>
-</div>
-</div>
-</div>
-
-</section>
-
-<section id="古典数値解析との使い分け" class="title-slide slide level2 center">
+<section id="app-division" class="title-slide slide level2 center">
 <h2>古典数値解析との使い分け</h2>
+<p><span class="back-link"><a href="#/main-summary">本編へ戻る</a></span></p>
 <div class="callouts" data-ncol="2">
 <div class="text-90">
 <div class="callout callout-note no-icon callout-titled callout-style-default">
