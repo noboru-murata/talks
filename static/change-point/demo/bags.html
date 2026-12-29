@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>集まりの時系列の変化点</title>
+<!--
+  各時刻の観測が平面上の点の集まりである時系列の変化点検知 (Koshijima, Hino, Murata 2015)．2026-12-29
+  平均と共分散が (ほぼ) 同じまま，塊が輪に変わる．分布の間の距離 (EMD) を使う得点と，同じ手順で距離を平均の差・共分散の差に替えた得点を比べる．
+  共通の部品は印 (@common … begin / end) の間に写してあり，手で直さない．写し直すのは python3 talk/_quarto/bin/oxq-demo-sync.py demo
+  URL の ? か # で指定 (& で並べる):
+    mode=ring | corr | none | count   最初の場面    scenes=none,ring   頁送りで見せる場面の並び
+    n=100 (1 時刻の点の数のめやす)  ref=5  test=5 (参照と検査の幅)  seed=1  equal (個数をそろえて比べる)
+    embed，theme=light|dark，accent=，bg=，autoplay
+  計算の中身は CORE．検算は ../code/bags.py
+-->
+<style>
+/* @common demo.css begin (原本は ox-quarto の demo/demo.css．ここは直さない) */
+/* 講演・講義のデモの共通の見た目 (2026-12-23)．原本は ox-quarto の _quarto/demo/demo.css．
+   デモの html へは python3 _quarto/bin/oxq-demo-sync.py <デモのフォルダ> で写す (html の中の写しは直さない)．決まりは _quarto/demo/README.md．
+   色は CSS の変数だけ (--s1 … --s8 は系列の色．何に使うかは講演ごとに決める)．明暗は <html data-theme> だけで決まる (OS の設定には従わない) */
+:root {
+  color-scheme: light;
+  --bg-light: #f4f3f0; --surface-0: var(--bg-light); --surface-1: #fcfcfb; --surface-2: #efeeea;
+  --line: #dddbd5; --grid: #e9e7e2;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7c7b76;
+  --accent: #2a78d6;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --mesh: #8fb3e6; --mesh-fill: rgba(42,120,214,0.07); --contour: #b9b7b0;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121211; --surface-1: #1a1a19; --surface-2: #242422;
+  --line: #34332f; --grid: #2a2a27;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8f8e86;
+  --accent: #3987e5;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --mesh: #3f6aa6; --mesh-fill: rgba(57,135,229,0.10); --contour: #4a4945;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--surface-0); }
+body { color: var(--text-primary); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif; }
+/* 16:9 の固定の版面 (1280×720) を窓に合わせて拡大・縮小する (スライドの iframe 用)．縦長の窓では上下に余白 */
+#app { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0;
+  display: grid; grid-template-rows: auto 1fr; background: var(--surface-0); }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-1); }
+header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+header .grow { flex: 1; }
+button, select, input[type=number] { font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+button { cursor: pointer; }
+button:hover { background: var(--surface-2); }
+button.on { border-color: var(--accent); color: var(--accent); }
+.seg { display: inline-flex; flex-wrap: wrap; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button.on { position: relative; z-index: 1; }
+main { display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
+aside { border-right: 1px solid var(--line); background: var(--surface-1); overflow-y: auto; padding: 12px 14px; min-height: 0; }
+aside h2 { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 14px 0 6px; letter-spacing: .04em; }
+aside h2:first-child { margin-top: 0; }
+.muted { color: var(--text-muted); font-size: 12px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface-1); font-size: 13px; }
+.legend .item { display: flex; align-items: center; gap: 6px; padding: 1px 0; font-size: 12px; }
+.legend .item.off { opacity: .4; }
+.legend .sw { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+#panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; }
+.pane { display: grid; grid-template-rows: auto 1fr; background: var(--surface-1); min-width: 0; min-height: 0; position: relative; }
+.pane .bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; min-height: 35px; }
+.pane .bar .name { font-weight: 600; font-size: 13px; margin-right: 4px; }
+.pane .bar .grow { flex: 1; }
+.pane .bar button { padding: 1px 6px; font-size: 12px; }
+.plot { min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
+.plot canvas { display: block; width: 100%; flex: 1; min-height: 0; touch-action: none; }
+body.embed header h1, body.embed #hKeys, body.embed #keys { display: none; }      /* 埋め込みでは題とキーの欄を出さない (→ と空白は頁送りになる) */
+/* 左の欄の手法の一覧 (選べる凡例) とスライダー */
+.methods .item { display: grid; grid-template-columns: 16px 10px 1fr; gap: 6px; align-items: center; padding: 1px 0; font-size: 12px; cursor: pointer; user-select: none; }
+.methods .item .sw { width: 10px; height: 10px; border-radius: 50%; }
+.methods .item.focus .nm { font-weight: 600; }
+.methods .item.dead .nm { text-decoration: line-through; color: var(--text-muted); }
+.slider { display: grid; grid-template-columns: auto 1fr 3.2em; gap: 6px; align-items: center; font-size: 12px; color: var(--text-secondary); }
+.slider output { font-variant-numeric: tabular-nums; text-align: right; }
+.card, #info, #keys, #state { line-height: 1.6; }
+.card b { font-weight: 600; }
+/* @common demo.css end */
+/* このデモだけの指定 */
+#panes { grid-template-columns: 330px 1fr; }
+#lefts { display: grid; grid-template-rows: 1fr 1fr; gap: 1px; background: var(--line); min-height: 0; min-width: 0; }
+#lefts .pane .bar, #panes > .pane .bar { flex-wrap: nowrap; white-space: nowrap; }
+.legend .sw.ln { border-radius: 0; height: 2px; width: 14px; }
+.legend .sw.tri { border-radius: 0; background: none; width: 0; height: 0; border: 5px solid transparent; border-bottom: 9px solid var(--s8); border-top: 0; }
+aside .slider { grid-template-columns: 7.2em 1fr 2.2em; }
+#busy { position: absolute; right: 12px; top: 44px; font-size: 12px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 id="title">集まりの時系列の変化点</h1>
+    <span class="seg" id="scenes"></span>
+    <span class="grow"></span>
+    <span class="row" id="ctrl"><button id="play"></button><button id="stepb"></button><button id="reset"></button>
+      <label class="muted row" style="gap:4px"><span id="lSpeed"></span><input id="speed" type="range" min="0.25" max="4" step="0.25" value="1" style="width:90px"></label></span>
+    <button id="themeBtn"></button>
+  </header>
+  <main id="main">
+    <aside>
+      <h2>場面</h2>
+      <div id="cap" class="card"></div>
+      <h2>凡例</h2>
+      <div id="legend" class="legend"></div>
+      <h2>今の状態</h2>
+      <div id="state" class="muted"></div>
+      <h2>設定</h2>
+      <div class="slider"><span>点の数 (めやす)</span><input id="iN" type="range" min="0" max="4" step="1"><output id="oN"></output></div>
+      <div class="slider"><span>参照の幅</span><input id="iR" type="range" min="3" max="8" step="1"><output id="oR"></output></div>
+      <div class="slider"><span>検査の幅</span><input id="iT" type="range" min="3" max="8" step="1"><output id="oT"></output></div>
+      <label class="muted row" style="margin:4px 0"><input id="iE" type="checkbox">個数をそろえて比べる</label>
+      <button id="again">別のデータ</button>
+      <h2 id="hKeys">キー</h2>
+      <div id="keys" class="muted"></div>
+    </aside>
+    <section id="panes">
+      <div id="lefts">
+        <div class="pane"><div class="bar"><span class="name">今の集まり</span><span class="grow"></span><span class="muted" id="tlabel"></span></div>
+          <div class="plot"><canvas id="cloud"></canvas></div></div>
+        <div class="pane"><div class="bar"><span class="name">集まりの道筋</span><span class="muted">1 点が 1 つの集まり</span></div>
+          <div class="plot"><canvas id="path"></canvas></div></div>
+      </div>
+      <div class="pane"><div class="bar"><span class="name">変化の得点</span><span class="muted">帯: 95% の信頼区間</span><span class="muted" id="vline"></span></div>
+        <div class="plot"><canvas id="score"></canvas></div><span id="busy"></span></div>
+    </section>
+  </main>
+</div>
+<script>
+"use strict";
+/* @common head.js begin (原本は ox-quarto の demo/head.js．ここは直さない) */
+// デモの共通の部品 (head): URL の指定・明暗・色・字．原本は ox-quarto の _quarto/demo/head.js (写すのは _quarto/bin/oxq-demo-sync.py)．決まりは _quarto/demo/README.md
+const HASH = new URLSearchParams([...new URLSearchParams(location.search), ...new URLSearchParams(location.hash.slice(1))]);   // ? でも # でもよい
+const LANG = HASH.get("lang") === "en" ? "en" : "ja";
+const tr = (ja, en) => LANG === "en" ? en : ja;
+const $ = id => document.getElementById(id);
+if (HASH.has("embed")) document.body.classList.add("embed");
+document.documentElement.dataset.theme = HASH.get("theme") === "dark" ? "dark" : "light";      // 既定は明 (OS のダークモードには従わない．スライドの明るい背景に合わせる)
+const hex = s => /^[0-9a-fA-F]{6}$/.test(s || "") ? "#" + s : null;
+if (hex(HASH.get("accent"))) document.documentElement.style.setProperty("--accent", hex(HASH.get("accent")));
+if (hex(HASH.get("bg"))) document.documentElement.style.setProperty("--bg-light", hex(HASH.get("bg")));
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const font = (px, weight) => `${weight ? weight + " " : ""}${Math.round(px)}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif`;   // canvas の字
+let SC = 1, playing = false, last = 0;      // SC: canvas の画素 / CSS の画素
+/* @common head.js end */
+/* @common worker.js begin (原本は ox-quarto の demo/worker.js．ここは直さない) */
+// デモの共通の部品 (worker): 重い計算を裏 (Web Worker) で行い，画面を止めない．原本は ox-quarto の _quarto/demo/worker.js (写すのは _quarto/bin/oxq-demo-sync.py)．
+// 計算に 0.1 秒より長くかかるデモにだけ写す．head.js・ui.js には依らない．書き方の心得は _quarto/demo/README.md の「重い計算」
+//   const CORE = function () { …; return { job(q, store) { …; return 結果; } }; };     計算の全部を包む関数 (document も外の変数も使わない)
+//   const pool = oxqWorkers("(" + CORE + ")()", { workers: 2 });
+//   source  計算の部分の文字列．評価すると job(q, store) を持つものになる．q と結果は postMessage で渡せるもの (数・配列・Float64Array など．関数は不可)
+//           store は計算の側に残る Map (同じデータの距離の表など，使い回すものの控え．Worker ごとに別で，やめた Worker の分は消える)
+//   pool.submit(key, q)   計算を頼む (Promise)．同じ鍵の計算が待ちか動いている間は，その Promise を返す．済んだ結果は控えない (控えるのはデモの側)
+//   pool.keepOnly(keys)   並べた鍵のほかの計算をやめて Worker を空ける．やめた計算の Promise は name が "AbortError" の誤りで終わる
+//   pool.usable           偽なら画面の側で計算している (画面が止まるので先読みしない)．Worker を起こしてみて使えないと分かり，後から偽になることもある
+function oxqWorkers(source, { workers = 2 } = {}) {
+  const queue = [], pending = new Map(), slots = Array(workers).fill(null);      // pending: 鍵 → 仕事．slots: { w: Worker, job: 今の仕事 }
+  let url = null, usable = typeof Worker !== "undefined", core = null, store = null, busy = false;
+  if (usable) try {                                                              // file:// では別のファイルの Worker を読めないので，文字列から起こす
+    url = URL.createObjectURL(new Blob(["const core = " + source + ";\nconst store = new Map();\n" +
+      "onmessage = e => { try { postMessage({ value: core.job(e.data, store) }); } catch (x) { postMessage({ error: String(x && x.message || x) }); } };"], { type: "text/javascript" }));
+  } catch (e) { usable = false; }
+  function finish(job, a) { pending.delete(job.key); if ("error" in a) job.reject(new Error(a.error)); else job.resolve(a.value); }
+  function cancel(job) { pending.delete(job.key); const e = new Error("cancelled: " + job.key); e.name = "AbortError"; job.reject(e); }
+  function giveUp() {                                                            // Worker を起こせない: 動いていた分も含めて，残りを画面の側で
+    usable = false;
+    const back = slots.filter(s => s && s.job).map(s => s.job);
+    slots.forEach((s, i) => { if (s) { s.w.terminate(); slots[i] = null; } });
+    queue.unshift(...back); pump();
+  }
+  function spawn(i) {
+    const s = { w: new Worker(url), job: null };
+    s.w.onmessage = e => { if (slots[i] !== s || !s.job) return; const job = s.job; s.job = null; finish(job, e.data); pump(); };
+    s.w.onerror = e => { e.preventDefault(); if (slots[i] === s) giveUp(); };
+    return slots[i] = s;
+  }
+  function local() {                                                             // 画面の側で 1 つずつ (間に描く暇を入れる)
+    if (busy || !queue.length) return;
+    busy = true;
+    setTimeout(() => {
+      const job = queue.shift(); busy = false;
+      if (!job) return;
+      let a;
+      try { if (!core) { core = new Function("return " + source)(); store = new Map(); } a = { value: core.job(job.q, store) }; }
+      catch (x) { a = { error: String(x && x.message || x) }; }
+      finish(job, a); local();
+    }, 30);
+  }
+  function pump() {
+    for (let i = 0; usable && i < slots.length && queue.length; i++) {
+      let s = slots[i];
+      if (s && s.job) continue;
+      try { s = s || spawn(i); } catch (e) { giveUp(); return; }
+      const job = s.job = queue.shift();
+      try { s.w.postMessage(job.q); } catch (x) { s.job = null; finish(job, { error: String(x && x.message || x) }); i--; }      // q を渡せない (関数が入っているなど)
+    }
+    if (!usable) local();
+  }
+  return {
+    get usable() { return usable; },
+    submit(key, q) {
+      let job = pending.get(key);
+      if (!job) {
+        job = { key, q };
+        job.promise = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; });
+        job.promise.catch(() => {});                                             // 先読みをやめたときに「受け手のない誤り」を出さない
+        pending.set(key, job); queue.push(job); pump();
+      }
+      return job.promise;
+    },
+    keepOnly(keys) {
+      const keep = new Set(keys);
+      for (const job of queue.splice(0)) if (keep.has(job.key)) queue.push(job); else cancel(job);
+      slots.forEach((s, i) => { if (s && s.job && !keep.has(s.job.key)) { s.w.terminate(); slots[i] = null; cancel(s.job); } });
+      pump();                                                                    // 空いた Worker で，残した計算を始める
+    },
+  };
+}
+/* @common worker.js end */
+
+// ---------------------------------------------------------------- 計算 (裏でも表でも同じ関数)
+const CORE = function () {
+  const T = 40, T0 = 20;                                   // 40 時刻．T0 (0 から数えて) から後が変化した後
+  function rng(seed) { let a = seed >>> 0, sp = null;
+    const u = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const g = () => { if (sp !== null) { const x = sp; sp = null; return x; } const r = Math.sqrt(-2 * Math.log(1 - u())), h = 2 * Math.PI * u(); sp = r * Math.sin(h); return r * Math.cos(h); };
+    return { u, g }; }
+  const POINT = {
+    blob: r => [r.g(), r.g()],
+    ring: r => { const h = 2 * Math.PI * r.u(), s = 0.24, R = Math.sqrt(2 * (1 - s * s)); return [R * Math.cos(h) + s * r.g(), R * Math.sin(h) + s * r.g()]; },   // 平均 0，共分散 I
+    corr: r => { const a = r.g(), b = r.g(); return [a, 0.9 * a + Math.sqrt(1 - 0.81) * b]; },
+  };
+  const KIND = { ring: ["blob", "ring"], corr: ["blob", "corr"], none: ["blob", "blob"], count: ["blob", "blob"] };
+  const N0 = 15, N1 = 300;                                 // 場面 count の個数 (前，後)
+  function bags(q) { const r = rng(q.seed * 7919 + 13), out = [];
+    for (let t = 0; t < T; t++) { const late = t >= T0 ? 1 : 0;
+      const n = q.kind === "count" ? (late ? N1 : N0) : Math.round(q.n * (3 + Math.floor(5 * r.u())) / 5);
+      const f = POINT[KIND[q.kind][late]], b = new Float64Array(2 * n);
+      for (let i = 0; i < n; i++) { const p = f(r); b[2 * i] = p[0]; b[2 * i + 1] = p[1]; }
+      out.push(b); }
+    return out; }
+  // Earth Mover's Distance (厳密)．点の重みは 1/n と 1/m．整数の量 (n と m を最大公約数で割ったもの) の輸送問題を，1 行ずつ最短路で解く
+  function emd(A, B) {
+    if (A.length > B.length) { const t = A; A = B; B = t; }
+    const n = A.length / 2, m = B.length / 2; let g = n, h = m; while (h) { const t = g % h; g = h; h = t; }
+    const sup = m / g, dem = n / g, C = new Float64Array(n * m), F = new Int32Array(n * m);
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) C[i * m + j] = Math.hypot(A[2 * i] - B[2 * j], A[2 * i + 1] - B[2 * j + 1]);
+    const u = new Float64Array(n), v = new Float64Array(m), cap = new Int32Array(m).fill(dem), minv = new Float64Array(m), way = new Int32Array(m), dr = new Float64Array(n), par = new Int32Array(n), idx = new Int32Array(m), inT = new Uint8Array(n);
+    for (let j = 0; j < m; j++) { let b = Infinity; for (let i = 0; i < n; i++) if (C[i * m + j] < b) b = C[i * m + j]; v[j] = b; }
+    const rows = Array.from({ length: m }, () => []);     // 列 j に量を送っている行
+    for (let s = 0; s < n; s++) { let left = sup;
+      while (left > 0) {
+        minv.fill(Infinity); let L = m; for (let j = 0; j < m; j++) idx[j] = j; inT.fill(0); const tree = [s]; inT[s] = 1; dr[s] = 0; par[s] = -1;
+        let q = 0, end = -1, D = 0;
+        while (end < 0) {
+          for (; q < tree.length; q++) { const k = tree[q], b = dr[k] - u[k], o = k * m; for (let i = 0; i < L; i++) { const j = idx[i], d = b + C[o + j] - v[j]; if (d < minv[j]) { minv[j] = d; way[j] = k; } } }
+          let at = 0, best = Infinity; for (let i = 0; i < L; i++) { const d = minv[idx[i]]; if (d < best) { best = d; at = i; } }
+          const j1 = idx[at]; idx[at] = idx[--L]; idx[L] = j1; D = best;
+          if (cap[j1] > 0) end = j1; else for (const k of rows[j1]) if (!inT[k]) { inT[k] = 1; dr[k] = D; par[k] = j1; tree.push(k); }
+        }
+        for (const k of tree) u[k] += D - dr[k];
+        for (let i = L; i < m; i++) { const j = idx[i]; v[j] -= D - minv[j]; }
+        let f = Math.min(left, cap[end]);
+        for (let j = end, k = way[j]; par[k] >= 0; k = way[j]) { j = par[k]; f = Math.min(f, F[k * m + j]); }
+        for (let j = end; ;) { const k = way[j]; if (F[k * m + j] === 0) rows[j].push(k); F[k * m + j] += f; if (par[k] < 0) break;
+          j = par[k]; F[k * m + j] -= f; if (F[k * m + j] === 0) rows[j].splice(rows[j].indexOf(k), 1); }
+        cap[end] -= f; left -= f;
+      } }
+    let c = 0; for (let i = 0; i < n * m; i++) if (F[i]) c += F[i] * C[i];
+    return c / (n * sup);
+  }
+  function moments(b) { const n = b.length / 2; let x = 0, y = 0, a = 0, c = 0, d = 0; for (let i = 0; i < n; i++) { x += b[2 * i]; y += b[2 * i + 1]; } x /= n; y /= n;
+    for (let i = 0; i < n; i++) { const p = b[2 * i] - x, q = b[2 * i + 1] - y; a += p * p; c += p * q; d += q * q; } return [x, y, a / (n - 1), c / (n - 1), d / (n - 1)]; }
+  // 古典的な多次元尺度構成法 (上の 2 軸)
+  function mds(D) { const B = new Float64Array(T * T), r = new Float64Array(T); let all = 0;
+    for (let i = 0; i < T; i++) for (let j = 0; j < T; j++) { const d = D[i * T + j] ** 2; r[i] += d / T; all += d / (T * T); }
+    for (let i = 0; i < T; i++) for (let j = 0; j < T; j++) B[i * T + j] = -(D[i * T + j] ** 2 - r[i] - r[j] + all) / 2;
+    const out = [], ra = rng(5);
+    for (let k = 0; k < 2; k++) { let x = Float64Array.from({ length: T }, () => ra.g()), l = 0;
+      for (let it = 0; it < 500; it++) { const y = new Float64Array(T); for (let i = 0; i < T; i++) for (let j = 0; j < T; j++) y[i] += B[i * T + j] * x[j]; l = Math.hypot(...y); for (let i = 0; i < T; i++) x[i] = y[i] / l; }
+      for (let i = 0; i < T; i++) for (let j = 0; j < T; j++) B[i * T + j] -= l * x[i] * x[j];
+      if (x[T - 1] < x[0]) x = x.map(z => -z); out.push(x.map(z => z * Math.sqrt(l))); }
+    return out; }
+  function usable(q) { const data = bags(q); if (!q.equal) return data; const k = Math.min(...data.map(b => b.length)); return data.map(b => b.subarray(0, k)); }
+  function part(q) { const use = usable(q), out = []; let c = 0; for (let i = 0; i < T; i++) for (let j = i + 1; j < T; j++) if (c++ % q.of === q.no) out.push(emd(use[i], use[j])); return out; }
+  function join(q, parts) { const data = bags(q); let use = data, c = 0;
+    if (q.equal) { const k = Math.min(...data.map(b => b.length)); use = data.map(b => b.subarray(0, k)); }
+    const E = new Float64Array(T * T), M = new Float64Array(T * T), V = new Float64Array(T * T), mo = use.map(moments);
+    for (let i = 0; i < T; i++) for (let j = i + 1; j < T; j++) { const a = mo[i], b = mo[j];
+      E[i * T + j] = E[j * T + i] = parts[c % parts.length][Math.floor(c / parts.length)]; c++;
+      M[i * T + j] = M[j * T + i] = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      V[i * T + j] = V[j * T + i] = Math.sqrt((a[2] - b[2]) ** 2 + 2 * (a[3] - b[3]) ** 2 + (a[4] - b[4]) ** 2); }
+    return { data, E, M, V, xy: mds(E) }; }
+  // 得点 (対称化した KL) と，ベイジアンブートストラップの 95% の区間．t は 0 から数え，参照 t-a…t-1，検査 t…t+b-1
+  function scores(D, a, b, seed, reps) { const L = D.map(x => Math.log(Math.max(x, 1e-9))), r = rng(seed + 101), out = [];
+    const dir = k => { const w = Array.from({ length: k }, () => -Math.log(1 - r.u())), s = w.reduce((p, x) => p + x, 0); return w.map(x => x / s); };
+    const one = (t, w, v) => { let c = 0, h = 0, k = 0;
+      for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) c += w[i] * v[j] * L[(t - a + i) * T + t + j];
+      for (let i = 0; i < a; i++) for (let j = 0; j < a; j++) if (i !== j) h += w[i] * w[j] / (1 - w[i]) * L[(t - a + i) * T + t - a + j];
+      for (let i = 0; i < b; i++) for (let j = 0; j < b; j++) if (i !== j) k += v[i] * v[j] / (1 - v[i]) * L[(t + i) * T + t + j];
+      return c - (h + k) / 2; };
+    for (let t = a; t + b <= T; t++) { const z = []; for (let i = 0; i < reps; i++) z.push(one(t, dir(a), dir(b))); z.sort((x, y) => x - y);
+      const qt = p => { const x = p * (reps - 1), i = Math.floor(x); return z[i] + (x - i) * ((z[i + 1] ?? z[i]) - z[i]); };
+      out.push({ t, s: one(t, Array(a).fill(1 / a), Array(b).fill(1 / b)), lo: qt(0.025), up: qt(0.975) }); }
+    for (const o of out) { const p = out.find(x => x.t === o.t - b); o.ref = p ? p.up : null; o.alarm = !!p && o.lo > p.up; }
+    return out; }
+  const job = part;
+  return { job, join, usable, scores, emd, bags, T, T0 };
+};
+const K = CORE(), T = K.T, T0 = K.T0, pool = oxqWorkers("(" + CORE + ")()", { workers: 2 });
+
+// ---------------------------------------------------------------- 場面と設定
+const SCENES = [
+  { id: "ring", name: "塊から輪へ", cap: "時刻 21 から，塊が輪に変わる．平均も共分散も変わらない．" },
+  { id: "corr", name: "相関だけ", cap: "時刻 21 から，横と縦に強い相関が現れる．横だけ，縦だけを見ても分布は変わらない．" },
+  { id: "none", name: "変化なし", cap: "ずっと同じ分布．点と個数は時刻ごとに違う．" },
+  { id: "count", name: "個数だけ", cap: "分布は同じまま，時刻 21 から点の数だけが 15 個から 300 個に増える．" },
+];
+const NS = [25, 50, 75, 100, 150], int = (k, d, lo, hi) => { const x = parseInt(HASH.get(k), 10); return x >= lo && x <= hi ? x : d; };
+const set = { n: NS.includes(+HASH.get("n")) ? +HASH.get("n") : 100, a: int("ref", 5, 3, 8), b: int("test", 5, 3, 8), seed: int("seed", 1, 1, 1e6), equal: HASH.has("equal") };
+const ROWS = [["E", "提案法: 分布の距離"], ["M", "平均の差だけ"], ["V", "共分散の差だけ"]];
+let scene = null, now = 0, acc = 0, res = null, sc = null, wantEnd = false;     // now: 観測した時刻の数 (1…T)
+const PRE = {"{\"kind\":\"ring\",\"n\":100,\"seed\":1,\"equal\":false}": "4139 3411 4039 3930 3178 4508 3317 4057 3255 3269 3515 3296 4297 3681 4027 4962 3808 3389 4930 6340 4758 4702 5172 4837 5131 5560 5270 4969 4985 5601 4421 4481 4464 5213 5170 5749 4369 4337 4580 3415 4701 3764 3423 3346 3262 3071 3928 2971 3336 3514 3130 3153 3434 4862 3537 3226 3660 5300 5615 5301 4383 5010 4463 4902 4131 4834 4767 4552 4846 4480 4406 4564 4526 4666 5670 4610 4607 4328 3789 3322 3969 2780 3171 3541 3024 3632 3602 3796 3308 4265 5414 3483 3349 4454 5434 4688 4451 4926 5296 4825 5437 4600 4855 4875 5392 4360 4246 4389 4788 4611 5197 5008 4213 4233 4542 4183 4691 4450 4860 4642 4372 4227 4262 4977 4803 4690 5173 4191 4040 5673 6812 4814 5180 5838 4688 5653 5950 5507 4699 4926 5801 5250 4549 4811 5031 5599 6326 4616 4705 5366 3742 4514 3222 3355 3684 3721 3850 4541 4108 3433 4599 5689 3727 4057 4846 5650 5286 5153 5349 5643 5426 5843 5187 5354 5235 5927 4963 5140 5032 5406 5177 5590 5577 5007 4970 3717 3073 3669 3339 2710 3319 3616 3706 3464 3849 4506 3545 3227 3869 5817 5284 4943 4739 4660 4870 5029 4720 4752 4503 5150 4534 4291 4272 4820 4718 5232 4807 4448 4595 4200 4188 4287 3346 3464 4086 4304 3716 3616 4084 3569 3692 3722 6361 6319 6010 4783 4882 5080 4849 4738 5110 4854 4913 5329 4952 4624 4600 5201 5107 5892 4994 5367 2973 3281 2832 3374 3580 3661 3052 4060 5420 3539 2967 4104 5505 5020 4678 4543 5242 4779 5123 4522 4987 4599 5369 4194 4322 4271 4777 4639 5029 4987 4317 4293 3704 3274 3877 3915 3572 2981 3922 5463 3157 3406 4014 5237 5024 4765 4830 5502 4729 5265 4279 4984 4917 5177 4668 4677 4694 4608 4407 4839 5602 4720 4342 3608 4271 3711 4465 3538 3837 5509 3374 3354 4709 6201 5387 5218 5560 5608 5688 5949 5288 5507 5251 6062 4919 4989 4960 5329 5417 6016 5225 4965 4781 2897 3535 3205 2843 3334 4416 3294 2916 3515 5519 5081 4840 4220 4520 4320 4484 4214 4396 4216 4674 4371 3996 4008 4289 4344 4620 4813 4145 4324 3515 3737 3775 3513 4072 3716 3313 3934 6438 5568 5511 4681 4685 4848 4928 4801 4748 4626 4993 4950 4567 4352 4878 5098 5344 5264 4633 5098 4055 3813 3462 4261 3346 2892 4651 6136 5126 4976 4619 4564 4471 5178 4419 4622 4520 4775 4575 4119 4043 4448 4651 5331 5000 4158 4528 3604 3915 5152 4049 3684 3431 5524 5721 5519 4846 5441 4576 5228 4622 5059 5025 4936 5248 5038 5057 5133 4946 4873 5887 5193 5026 3659 5214 3492 3224 3919 5506 5042 4845 4754 5129 4836 5165 4352 4775 4874 5013 4533 4482 4431 4668 4620 4876 5374 4385 4438 4286 3847 3352 4218 6556 5945 6084 4802 4900 4855 5215 4855 4945 4893 4793 5460 4795 4695 4855 4994 5397 5658 5025 5368 4933 4353 4635 7467 6720 6611 4941 4310 5434 4959 5263 5177 4930 5074 5954 5162 4552 5075 5756 5927 5842 5313 6243 3168 4447 5677 5129 5143 5025 5056 4904 5470 4505 4762 4746 5162 4719 4611 4567 4566 4763 5166 5483 4525 4648 3953 5646 4928 4733 4365 4465 4444 4814 4246 4536 4346 4905 4355 4114 4084 4385 4579 4969 4795 4169 4352 5788 6541 6116 4847 5242 4909 4674 4605 5317 4838 4970 5334 5190 4965 4947 5090 4931 6317 5391 5283 4950 4735 4686 5769 4151 5089 3676 4660 5000 4574 4273 4438 4842 4549 3505 3629 5892 4479 3693 2418 5215 4752 4716 5434 4414 3661 4296 5316 3067 3414 3944 4265 4146 5144 3332 3195 3097 4832 4911 4491 5109 4184 3933 4236 5195 2978 3204 3646 4170 3949 4958 3207 3062 2728 3378 2823 2311 2755 3474 2663 2817 3707 3013 2764 2643 2967 2787 4665 3352 3835 3939 3329 3680 2733 2635 3520 3791 2967 2609 3207 3885 4182 3807 3084 4349 3299 2649 3280 3107 2609 3608 3041 3393 2830 2596 2703 4889 3421 3633 3066 3371 2582 2995 3901 3336 3154 2727 3276 2788 4895 3693 4178 2984 2843 2751 3183 2913 2842 2579 2321 2551 4827 2961 3101 2442 3258 3015 2401 2709 2723 2957 3408 3660 2667 3424 3203 2932 2397 2404 2418 2931 3288 3788 2759 3560 4101 3384 3365 2967 2843 2719 5169 3692 4194 2498 2806 3323 3027 3814 3377 2351 2463 2118 2541 2493 3487 3188 2009 2709 2618 2920 3658 3387 2224 3187 2673 2923 4339 2895 3270 2680 4540 2806 2789 5481 3767 3653 3129 3719 2696", 
+  "{\"kind\":\"corr\",\"n\":100,\"seed\":1,\"equal\":false}": "4139 3411 4039 3930 3178 4508 3317 4057 3255 3269 3515 3296 4297 3681 4027 4962 3808 3389 4930 7331 7794 8442 7616 6784 6744 7161 7638 7115 7077 8175 7179 6929 6638 7471 6963 7549 7224 7142 7805 3415 4701 3764 3423 3346 3262 3071 3928 2971 3336 3514 3130 3153 3434 4862 3537 3226 3660 6444 7040 7741 6982 6149 6408 6252 6756 6272 6540 7241 6261 6313 6016 6642 6255 6689 6394 6756 7254 4328 3789 3322 3969 2780 3171 3541 3024 3632 3602 3796 3308 4265 5414 3483 3349 4454 6318 6667 6968 6380 6063 6647 6292 6375 6248 6678 7020 5990 6169 5967 6811 5994 6306 6610 5987 6825 4542 4183 4691 4450 4860 4642 4372 4227 4262 4977 4803 4690 5173 4191 4040 5673 7642 7936 8467 7898 7247 7387 7319 7832 7408 7605 8332 7364 7240 7123 7821 7301 7669 7499 7556 8221 3742 4514 3222 3355 3684 3721 3850 4541 4108 3433 4599 5689 3727 4057 4846 7219 7913 8088 7793 7332 7558 7568 7981 7565 7674 8453 6983 7580 7067 8045 7200 7840 7694 7504 7843 3717 3073 3669 3339 2710 3319 3616 3706 3464 3849 4506 3545 3227 3869 6994 7766 8444 7664 6592 6518 7029 7534 7016 6839 8063 7036 6979 6579 7085 7102 7434 6902 7283 7942 4200 4188 4287 3346 3464 4086 4304 3716 3616 4084 3569 3692 3722 7605 7727 8838 7778 6849 7082 6825 7342 7145 7171 7673 7622 6905 6916 6962 7366 7177 6946 7514 8034 2973 3281 2832 3374 3580 3661 3052 4060 5420 3539 2967 4104 6319 6781 7309 6724 6140 6432 6272 6713 6303 6536 7272 5967 6308 5838 6827 6144 6610 6670 6417 6983 3704 3274 3877 3915 3572 2981 3922 5463 3157 3406 4014 6818 7267 7447 7088 6852 7349 6896 7006 6855 7214 7713 6303 6933 6556 7478 6438 7066 7310 6844 7341 3608 4271 3711 4465 3538 3837 5509 3374 3354 4709 7284 7681 8519 7698 6783 6987 7114 7620 7139 7189 8079 7406 6934 6846 7426 7152 7596 7263 7367 7817 2897 3535 3205 2843 3334 4416 3294 2916 3515 6740 7347 8031 7282 6494 6415 6610 7019 6696 6781 7672 6525 6617 6204 6877 6568 6932 6757 6771 7552 3515 3737 3775 3513 4072 3716 3313 3934 7180 7537 8685 7513 6670 6456 6686 7383 6868 6919 7830 7096 6711 6480 6994 6814 7269 6802 7149 7793 4055 3813 3462 4261 3346 2892 4651 6926 7197 8426 7171 6245 6352 6350 6914 6401 6403 7377 6660 6228 6138 6719 6348 6789 6558 6750 7666 3604 3915 5152 4049 3684 3431 6721 7705 7874 7395 6785 6846 6961 7343 6674 7163 8118 6394 6998 6365 7528 6662 7386 7147 7092 7492 3659 5214 3492 3224 3919 6723 6997 7492 6906 6355 6518 6604 6770 6549 6928 7385 6461 6471 6227 7031 6218 6789 6860 6383 7043 4286 3847 3352 4218 7560 7642 9091 7679 6619 6551 6742 7222 6839 6723 7711 7567 6710 6718 6947 7045 7320 6797 7293 8132 4933 4353 4635 8596 8518 10326 8717 7399 7074 7420 8219 7862 7164 8483 8585 7390 7590 7314 8072 8009 7361 8119 9036 3168 4447 7577 7653 8338 7678 7277 7685 7143 7581 7341 7620 8065 7242 7191 7027 7681 7025 7439 7604 7505 7918 3953 7209 7396 8330 7452 6677 6761 6810 7293 6884 6968 7808 6801 6734 6574 7193 6694 7203 7096 7028 7820 7486 8074 8705 7970 7065 6909 7266 7681 7146 7084 8225 7346 7371 6838 7327 7369 7728 7234 7536 8122 3961 4529 3512 3424 4599 3806 3731 3191 4446 4492 2887 3568 3214 4613 3416 3782 3944 3598 3729 4170 2380 3141 4893 2914 2415 2792 4099 2461 3881 2871 3636 4313 3106 2347 3904 3215 2974 3559 5695 7373 5635 4557 5148 7091 5122 3866 5481 5397 7024 4130 4183 6616 4233 4019 3085 5008 3216 2456 2863 4332 2982 3344 2950 3372 4553 2916 2442 3921 3018 2803 2875 2266 2857 2258 2385 3074 4100 2123 2378 2821 3326 2887 2157 3418 3670 3453 4521 3505 2988 4713 5382 3225 3188 3143 4501 4569 2699 4544 5447 2504 2342 2845 2551 4062 1983 2598 2780 3132 2688 2342 3298 3613 2425 3540 2367 3701 2498 3262 3735 2846 2258 3319 2754 3267 2940 3003 3545 2227 2339 3249 2905 2814 2451 3018 3427 3634 5120 2778 3107 2653 4238 3812 2244 4313 4631 4504 2830 3839 3598 3555 2515 3319 3400 3484 3942 3187 5116 3010 3578 4756 3537 3779 2669 3035 2993 2764 2451 3171 3646 3172 3172 3360 2482 3551 3961 4558 3778 2279 4350 5208 3205 4008 2757 3274 3401 3114 3386 3998 4405 3428", 
+  "{\"kind\":\"none\",\"n\":100,\"seed\":1,\"equal\":false}": "4139 3411 4039 3930 3178 4508 3317 4057 3255 3269 3515 3296 4297 3681 4027 4962 3808 3389 4930 4682 4003 4120 3308 3100 4297 4534 5076 4832 4114 5123 4482 3945 3846 5371 4169 4209 4226 4851 3832 3415 4701 3764 3423 3346 3262 3071 3928 2971 3336 3514 3130 3153 3434 4862 3537 3226 3660 3968 3755 4772 3954 3467 4846 3071 3402 3311 3295 3659 4021 3423 3441 3599 3932 3542 3170 4925 4394 4328 3789 3322 3969 2780 3171 3541 3024 3632 3602 3796 3308 4265 5414 3483 3349 4454 4187 3644 3443 3067 3545 5155 3680 3886 3826 4200 4155 3729 3300 3600 4667 3612 3315 3947 4453 4187 4542 4183 4691 4450 4860 4642 4372 4227 4262 4977 4803 4690 5173 4191 4040 5673 5405 4553 4935 4887 4131 4786 4740 5496 5302 5393 5393 5094 4769 4622 5738 4276 4738 4987 3986 4373 3742 4514 3222 3355 3684 3721 3850 4541 4108 3433 4599 5689 3727 4057 4846 3873 3723 4168 4076 3691 5213 4344 4255 4443 4186 4380 4034 4240 3872 4714 4051 4248 4177 5113 4109 3717 3073 3669 3339 2710 3319 3616 3706 3464 3849 4506 3545 3227 3869 4395 3897 4700 3705 3068 4041 3670 4042 3969 3232 4314 4361 3454 3351 4222 3812 4070 3411 4386 4151 4200 4188 4287 3346 3464 4086 4304 3716 3616 4084 3569 3692 3722 5233 4052 5453 4615 3269 4526 3471 4029 4239 3449 3780 4959 3589 4140 3557 4343 3345 3346 4902 4909 2973 3281 2832 3374 3580 3661 3052 4060 5420 3539 2967 4104 3853 3436 3728 3299 3480 4765 3790 3799 3622 3934 3834 3781 3633 3097 4420 3750 3689 3605 4504 3792 3704 3274 3877 3915 3572 2981 3922 5463 3157 3406 4014 3961 3150 3762 3508 3811 5379 3380 3326 3412 3981 3333 3464 3580 3670 3960 3919 3641 3643 4586 4027 3608 4271 3711 4465 3538 3837 5509 3374 3354 4709 4337 3790 4239 3261 3384 4932 4378 4708 4553 4070 4426 4727 4073 4031 5112 4227 3824 4149 5354 3787 2897 3535 3205 2843 3334 4416 3294 2916 3515 4048 3620 4408 3449 2939 4056 3264 3728 3670 3095 3548 3884 3105 2903 3498 3655 3525 2885 4224 4099 3515 3737 3775 3513 4072 3716 3313 3934 4450 3956 5028 4068 3054 3318 3421 4648 4298 3523 4450 4594 3269 3064 4167 3831 4124 3304 4430 4255 4055 3813 3462 4261 3346 2892 4651 4801 3826 4585 3631 3451 4266 3835 4656 4124 4025 4609 4350 3708 3741 4643 3783 3710 3803 4716 4169 3604 3915 5152 4049 3684 3431 3782 4422 4787 4168 3919 5055 3702 3886 3218 3897 4394 3578 4179 3217 3939 3988 4400 3235 4985 4751 3659 5214 3492 3224 3919 4158 3248 4018 3503 3280 5232 3542 3512 3569 3832 3453 4007 3468 3648 3851 4134 3500 3416 4877 4113 4286 3847 3352 4218 4903 3857 5641 4176 3440 4256 3652 4619 4377 3704 4159 4924 3649 4131 4240 4115 4117 3518 4956 4239 4933 4353 4635 6211 5151 6885 5668 3984 4174 4508 6100 5342 4335 5658 5860 4129 4591 4663 5278 5206 4383 5629 5769 3168 4447 4630 3281 4021 3653 3695 4705 3610 3844 3991 4211 3846 4243 3683 3864 4228 3511 3244 4009 4430 4305 3953 4511 3548 4409 3465 3052 4181 3329 4211 3607 3653 3874 3844 3508 3071 4044 3452 3668 3505 4438 3879 4757 4534 5743 4679 3847 4890 3875 3965 3326 3489 4079 4703 4062 3696 3494 4766 4417 3334 5193 5122 4580 4635 4393 4325 5677 5016 4772 4451 4674 5029 4147 4679 4077 5243 4859 4777 4250 5918 4842 4213 3709 3697 5153 3627 3853 4020 4367 3426 4261 3576 3991 4483 4002 3607 4194 4649 4060 3989 4793 6532 5055 4673 4783 5620 4792 4197 4827 4717 5981 4585 4196 5305 4971 4482 3597 5364 4101 4470 4217 4498 4393 4210 3684 4045 5102 4281 3706 4085 5189 4054 3814 3725 4452 4157 3179 4360 4664 3247 3425 4125 4258 3943 3343 4914 4226 4768 6124 5522 4259 5798 5932 4474 4284 5096 4994 5410 4396 4991 5468 3626 3749 4091 3495 4308 3220 3500 3514 3544 3582 3474 4443 4615 3501 4135 3247 4256 3944 4154 3734 4293 3682 4093 4697 5299 4176 3688 3894 3933 3636 4130 4328 4151 3569 5004 5159 4159 4914 3958 3559 3665 4669 4257 3163 5330 4843 4602 3960 4288 3493 4384 3813 3789 4695 4999 4678 3686 4848 3993 4119 4612 4710 4685 3785 4070 3879 3899 3754 4633 4752 3954 3823 4122 3267 4551 4357 4763 4187 3446 5106 5754 4144 4411 3941 3966 4097 4905 4678 5053 4723 5124", 
+  "{\"kind\":\"count\",\"n\":0,\"seed\":1,\"equal\":false}": "9803 12426 7659 10283 8306 7935 7136 7510 6147 9894 7126 6591 7595 6293 6607 9996 7417 7758 6255 6366 5893 6344 7393 6443 6598 6095 6004 6563 6784 6407 6606 6801 6719 5971 6224 6642 6490 6742 6441 8431 10174 8815 8267 7695 8233 6816 8636 7616 8780 10174 7667 9805 7864 7842 7561 8872 11474 7436 8183 7679 6669 7549 7280 7766 7902 7462 7431 8089 8066 7420 7204 8096 7858 7531 7502 7209 7322 12291 10127 9358 7234 9065 8444 10120 7965 9674 12610 10198 11338 9789 9466 9929 10103 14033 8896 9449 9113 7946 8718 8276 9214 9222 8739 8421 9559 9359 8768 8506 9286 9441 8811 8425 8449 9130 8543 10214 9070 8748 9787 7928 12347 8467 9737 7673 9268 8189 12570 7612 11303 9318 7680 7241 7728 8172 7685 7899 7589 7607 7650 8322 7318 7460 7882 7473 7319 7411 7461 7881 7915 7504 8638 8317 9345 8530 8367 10252 7782 9114 8669 9171 8532 10305 8836 10201 10564 6939 7545 7247 6989 7418 7372 7689 7478 6973 7432 7047 7051 6923 7186 6986 7641 6976 7217 6843 7052 6357 8568 7820 7213 7815 6476 8243 8638 7485 4940 8381 8242 9871 9920 6126 6460 6409 6456 6666 6605 6591 6685 6503 6284 6859 6833 6801 6276 6836 6983 6502 6980 6474 6620 6444 6820 5706 6619 6566 8600 6822 6954 6280 8393 6937 7004 9781 5488 5615 5660 5473 5341 5143 5729 5750 5547 5433 5964 5408 5639 5184 5638 5836 5577 5208 5440 5771 7963 6239 8592 6276 7864 6792 7597 7596 9373 8587 8572 8851 6189 6520 6401 6446 6001 6206 6314 6465 6340 6090 6740 6861 6401 6348 6446 5935 6631 6248 6278 6257 6888 6981 6392 7594 5849 7181 7118 8212 7367 6142 9012 5596 6343 5830 5391 5758 5651 5877 6281 5809 5890 6092 6007 5947 5845 5906 6102 5629 5944 5536 5631 7623 6090 7030 5181 5012 6385 8824 7743 7095 7510 5243 5527 5442 5859 4927 5347 5328 5756 5381 5403 5146 5472 5498 5477 5064 5368 5509 5415 5482 5423 7904 9788 8195 7341 7777 6564 9613 7482 10660 7554 8028 7487 6656 7017 6759 7432 8080 7259 6598 8066 7790 7109 7184 7720 7694 7379 6667 7071 7375 6990 7148 5657 6074 9576 8518 8619 7709 5373 5438 5704 5740 5901 5848 5706 5865 5698 5611 5907 5747 5803 5888 5586 5782 5760 5607 5593 5857 7308 5339 8035 10853 8537 6946 6418 6540 6768 6772 7447 6693 7141 6384 6893 7053 6945 6517 6552 7033 7152 6284 6610 6898 6695 6535 6538 7055 7644 8427 8396 5533 7464 6114 6752 6462 6366 5832 6320 6077 7037 6158 6351 6253 6583 6465 6565 6113 6010 6302 6191 5934 5969 6150 9685 9002 7368 6788 5992 5984 6014 6438 5930 6112 6025 6420 6133 5949 5774 5891 6236 6328 5703 6108 6146 5823 6044 5991 8380 7855 9128 8665 5245 4953 5282 5720 5819 5685 5741 5485 5435 5324 5397 5596 5479 5057 5478 5591 5592 5627 5486 5297 9732 7180 11638 8291 8868 8561 7586 7934 8112 8328 8790 7861 7504 8936 8994 7912 8278 8670 8655 8450 7747 7954 8355 9162 10435 6437 6498 6658 6526 6767 6584 6630 6494 6633 7090 6708 6244 6663 6360 6478 6870 6312 6914 6576 6434 8237 7311 7923 7657 7641 6972 7333 7258 7935 7311 7177 7690 7511 7332 7776 7187 7486 7570 6911 7145 7511 8098 7993 8303 9189 8226 8622 7716 8317 8596 8345 7834 8312 8611 8624 7753 7892 8308 8253 8380 7964 2365 2079 2560 2258 2485 2449 2507 2223 2425 2228 2365 2188 2193 2291 2396 2059 2547 2030 2114 2281 3313 2698 2880 2516 2279 2608 2872 2288 2427 2637 2430 2159 2383 2440 2752 2716 2522 2756 2290 2356 2291 2398 2373 2551 2237 2405 2255 2256 2121 2336 2074 2592 2304 2157 2802 2377 3103 3292 2284 2779 3211 3026 2437 2525 3199 3261 2636 2667 2221 2660 2208 2349 2776 2133 2250 2587 2776 2233 2438 2384 2284 2367 2219 2181 2236 2484 2795 2167 2767 2805 2818 2294 2280 2537 2753 2394 2430 2258 2444 2413 2581 2632 2530 2895 2555 2400 2157 2180 2518 2547 2339 2305 2822 2804 2726 2915 2679 2423 2312 2511 2727 2813 2769 2756 2457 2431 2473 2163 2346 2402 2670 2351 2304 2096 2386 2928 3124 2326 2563 2651 2575 2586 2385 2394 2593 2385 2548 2555 2081 2452 2460 2876 2575 2294 2590 2545 2213 2771 2163 2856 2631 2560 2246 2400 2562 2374 2257 2190 2255 2477 2457 2325 2527 2373 2336 2235 2177 2388 2373 2319 2540 2681 2523 2258 2641 2300 2275 2183 2606 2071", 
+  "{\"kind\":\"count\",\"n\":0,\"seed\":1,\"equal\":true}": "9803 12426 7659 10283 8306 7935 7136 7510 6147 9894 7126 6591 7595 6293 6607 9996 7417 7758 6255 7945 9075 8520 9280 6008 8185 7683 6024 8835 8836 9161 8947 10544 8714 7374 9576 8053 10320 7546 9212 8431 10174 8815 8267 7695 8233 6816 8636 7616 8780 10174 7667 9805 7864 7842 7561 8872 11474 8704 8261 8407 7210 10677 9240 8793 10208 7336 9062 8283 7633 8162 6615 8304 8386 8603 10089 9642 9074 12291 10127 9358 7234 9065 8444 10120 7965 9674 12610 10198 11338 9789 9466 9929 10103 14033 9043 8226 10247 8804 11022 11391 8564 11014 9002 9469 10914 9235 8560 6682 10199 8230 10943 9738 10554 7986 8543 10214 9070 8748 9787 7928 12347 8467 9737 7673 9268 8189 12570 7612 11303 9318 11138 9678 9327 9884 8991 9947 9887 6900 10993 10083 9547 9084 11380 9420 7144 8521 8848 9294 7270 10402 8638 8317 9345 8530 8367 10252 7782 9114 8669 9171 8532 10305 8836 10201 10564 9071 7901 8014 7070 9783 9342 8212 9082 8387 10361 8185 8038 8768 7915 7747 9898 9276 7564 7559 8219 6357 8568 7820 7213 7815 6476 8243 8638 7485 4940 8381 8242 9871 9920 7930 7470 7340 6981 8861 9359 7830 9168 6203 5147 7289 8875 7490 7487 6705 8221 8252 7420 7823 6110 6444 6820 5706 6619 6566 8600 6822 6954 6280 8393 6937 7004 9781 7239 6789 7269 5812 7301 7321 6302 6860 7032 6629 8524 7581 7413 5816 6308 8149 7997 7322 6923 7565 7963 6239 8592 6276 7864 6792 7597 7596 9373 8587 8572 8851 8286 7869 7391 7760 6596 8369 8151 7311 8218 8176 9826 8786 8962 6957 7933 7377 9722 9319 8072 8169 6888 6981 6392 7594 5849 7181 7118 8212 7367 6142 9012 6670 7642 7321 7104 7480 6902 6314 8720 5782 7536 7772 6635 7566 6255 6398 8143 6737 8257 7098 7723 7623 6090 7030 5181 5012 6385 8824 7743 7095 7510 7075 7391 6033 6587 5839 5346 6774 7224 6512 7150 9350 7662 9225 7321 5593 7811 8671 7831 6172 8417 7904 9788 8195 7341 7777 6564 9613 7482 10660 6923 8103 7013 6136 8989 7308 6613 10667 5883 7000 10263 7630 7961 7183 7655 9505 10181 8985 9608 8215 6990 7148 5657 6074 9576 8518 8619 7709 6467 8057 5830 5877 6221 7681 5398 7616 7126 7344 7775 7843 9172 7105 5912 9033 8999 6384 6297 6617 7308 5339 8035 10853 8537 6946 6418 7710 9414 7990 8831 7096 8052 7060 8638 8099 9492 8796 8376 10656 7964 6627 10645 9973 9987 7056 10565 7055 7644 8427 8396 5533 7464 7691 7588 6431 6751 6510 5669 7925 8008 7262 9537 9738 7404 9286 7533 6778 8692 9486 9142 8105 9409 6150 9685 9002 7368 6788 5974 8979 5624 6845 6783 6051 5061 7953 6947 7275 8408 7748 10542 7853 4841 9996 8990 8085 6033 8484 8380 7855 9128 8665 5443 6753 5534 6237 6603 8882 6081 6883 6039 5569 7366 8648 7528 6714 6559 7277 7421 7134 6788 5664 9732 7180 11638 6588 6571 8518 8185 9225 9718 8395 10866 6596 9246 12015 9025 7214 8664 9609 9507 11392 10272 11243 9526 9162 10435 9370 7428 9544 8448 9065 9107 7964 7185 8557 8256 8247 6929 8722 7814 8146 8096 7612 8940 7891 9211 8237 7115 7968 8853 8212 6755 7772 7323 9086 7856 10611 11995 8389 9380 8216 8325 10402 10917 10157 9231 10961 9204 11546 8113 10094 7360 8469 9007 8883 9466 10904 10036 10107 12420 9143 8550 12287 10360 12142 8956 11703 7111 4718 5964 7134 7425 4977 8708 5262 8257 9742 7992 7111 7277 7396 9561 10461 7066 8239 7073 7907 7189 8183 9375 7470 8356 7104 7384 10029 8661 6303 8131 8279 8343 8971 6579 8386 6953 4467 7020 6700 6626 8598 5880 7656 8504 7742 8418 7470 6376 8667 9709 6868 7139 7068 7979 6868 5793 8587 7025 7693 8717 7615 7968 7130 7162 7995 8380 6266 7080 7330 7989 7638 5718 8610 8549 10662 9541 9778 7429 7787 8344 8650 10040 7902 9523 7298 9673 7629 9447 10316 7040 10510 8227 7159 10196 9890 9683 7609 9830 7695 6281 6846 7961 7259 8372 7120 6472 9069 7519 6430 6410 6771 9698 8414 9947 8996 9619 8764 7811 8422 7551 8946 6826 9124 6881 8865 7432 5823 6405 7322 8938 9541 7829 8439 7262 7435 8977 8109 8285 7329 7065 6865 7337 7495 6747 9030 9141 8467 7101 9818 6907 8605 7485 7271 8041 7047 7133 9353 9217 9115 8199 7968 6612 9397 8785 9710 8021 10189 6637 7575 8114 9378 9583 8664 7299 8351 8277 6767 5358 7490 7532 8979 8165 7670 8626 7452 8460 6001 5742 7474", /*PRE*/};                                      // 始めの設定の距離の表 (code/make_demo_table.js が作る．値は 1/10000 の単位)
+const compute = async q => { const key = keyOf(q); if (PRE[key]) return K.join(q, [PRE[key].split(" ").map(x => x / 1e4)]);
+  return K.join(q, await Promise.all([0, 1].map(no => pool.submit(key + no, { ...q, no, of: 2 })))); };
+const memo = new Map(), query = id => ({ kind: id, n: id === "count" ? 0 : set.n, seed: set.seed, equal: set.equal }), keyOf = q => JSON.stringify(q);
+function rescore() { sc = {}; for (const [k] of ROWS) sc[k] = K.scores(res[k], set.a, set.b, set.seed, 400); }
+async function load() { const q = query(scene.id), key = keyOf(q); res = sc = null;
+  const got = r => { res = r; rescore(); if (wantEnd) { now = T; wantEnd = false; } $("busy").textContent = ""; draw(); };
+  if (memo.has(key)) return got(memo.get(key));
+  const wait = setTimeout(() => { $("busy").textContent = "計算中…"; }, 300);
+  try { const r = await compute(q); memo.set(key, r); if (scene && keyOf(query(scene.id)) === key) got(r); }
+  catch (e) { if (e.name !== "AbortError") $("busy").textContent = "計算できなかった: " + e.message; }
+  clearTimeout(wait);
+  if (pool.usable) for (const id of STAGES) { const p = query(id), k = keyOf(p); if (!memo.has(k)) compute(p).then(r => memo.set(k, r), () => {}); }
+}
+function setScene(id) { scene = SCENES.find(s => s.id === id) || SCENES[0]; $("cap").textContent = scene.cap; $("vline").textContent = { none: "", count: "点線の縦線: 点の数が変わる時刻" }[scene.id] ?? "点線の縦線: 分布が変わる時刻"; $("iN").disabled = scene.id === "count"; now = 1; acc = 0; wantEnd = false; load(); }
+function advance(dt) { if (!res) return; acc += dt * 5; while (acc >= 1) { acc--; if (now < T) now++; } if (now >= T) stop(); }
+function legend() { $("legend").innerHTML = [["var(--s1)", "参照の集合 (過去)"], ["var(--s2)", "検査の集合 (今まで)"], ["var(--contour)", "そのほかの集まり"]].map(([c, t]) => `<div class="item"><span class="sw" style="background:${c}"></span>${t}</div>`).join("")
+  + `<div class="item"><span class="sw tri"></span>警報</div>`; }
+function knobs() { $("iN").value = NS.indexOf(set.n); $("oN").textContent = set.n; $("iR").value = $("oR").textContent = set.a; $("iT").value = $("oT").textContent = set.b; $("iE").checked = set.equal; }
+$("iN").oninput = e => { set.n = NS[+e.target.value]; knobs(); pool.keepOnly([]); load(); draw(); };
+$("iR").oninput = e => { set.a = +e.target.value; knobs(); if (res) rescore(); draw(); };
+$("iT").oninput = e => { set.b = +e.target.value; knobs(); if (res) rescore(); draw(); };
+$("iE").onchange = e => { set.equal = e.target.checked; pool.keepOnly([]); load(); draw(); };
+$("again").onclick = () => { set.seed++; pool.keepOnly([]); load(); draw(); };
+
+// ---------------------------------------------------------------- 描画
+function g2(id) { const c = $(id), g = c.getContext("2d"), w = c.width / SC, h = c.height / SC; g.setTransform(SC, 0, 0, SC, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+const role = i => { const t = now - set.b; return i >= now ? null : i >= t ? "test" : i >= t - set.a ? "ref" : "past"; };   // 今の得点の時刻 t (0 から) に対する役割
+const roleColor = r => css(r === "test" ? "--s2" : r === "ref" ? "--s1" : "--contour");
+const dot = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill(); };
+function draw() { if (!scene) return; $("tlabel").textContent = `時刻 ${now} / ${T}`; drawCloud(); drawPath(); drawScore(); state(); }
+function drawCloud() { const [g, w, h] = g2("cloud"); if (!res) return; const S = Math.min(w, h) / 7.4, cx = w / 2, cy = h / 2, b = res.data[now - 1];
+  g.strokeStyle = css("--grid"); g.lineWidth = 1; g.beginPath(); g.moveTo(cx, 6); g.lineTo(cx, h - 6); g.moveTo(cx - 3.5 * S, cy); g.lineTo(cx + 3.5 * S, cy); g.stroke();
+  const all = b.length / 2, k = set.equal ? Math.min(...res.data.map(z => z.length)) / 2 : all;      // k: 距離の計算に使う点の数
+  g.fillStyle = css("--s2"); for (let i = all - 1; i >= 0; i--) { g.globalAlpha = i < k ? 0.65 : 0.12; dot(g, cx + S * b[2 * i], cy - S * b[2 * i + 1], 2.6); } g.globalAlpha = 1;
+  g.fillStyle = css("--text-muted"); g.font = font(12); g.textAlign = "right"; g.textBaseline = "bottom"; g.fillText(k < all ? `${all} 点のうち ${k} 点を使う` : `${all} 点`, w - 10, h - 8); }
+function drawPath() { const [g, w, h] = g2("path"); if (!res) return; const [x, y] = res.xy, lo = a => Math.min(...a), hi = a => Math.max(...a);
+  const S = Math.min((w - 50) / (hi(x) - lo(x)), (h - 50) / (hi(y) - lo(y))), X = i => w / 2 + S * (x[i] - (hi(x) + lo(x)) / 2), Y = i => h / 2 - S * (y[i] - (hi(y) + lo(y)) / 2);
+  g.strokeStyle = css("--line"); g.lineWidth = 1; g.beginPath(); for (let i = 0; i < now; i++) i ? g.lineTo(X(i), Y(i)) : g.moveTo(X(i), Y(i)); g.stroke();
+  for (let i = 0; i < now; i++) { g.fillStyle = roleColor(role(i)); dot(g, X(i), Y(i), role(i) === "past" ? 4 : 5.5); }
+  g.strokeStyle = css("--text-primary"); g.lineWidth = 1.5; g.beginPath(); g.arc(X(now - 1), Y(now - 1), 8, 0, 2 * Math.PI); g.stroke(); }
+const PL = 46, PR = 14, xOf = (w, t) => PL + (w - PL - PR) * (t - 0.5) / T;        // 時刻 t (1…T) の横の位置
+function drawScore() { const [g, w, h] = g2("score"); if (!sc) return; const H = (h - 26) / 3, t = now - set.b;        // t: 今出せる一番新しい得点の時刻 (0 から)
+  ROWS.forEach(([k, name], r) => { const top = r * H + 28, bot = (r + 1) * H - 8, a = sc[k], lo = Math.min(0, ...a.map(o => o.lo)), up = Math.max(...a.map(o => o.up)), m = 0.08 * (up - lo), Y = v => bot - (bot - top) * (v - lo + m) / (up - lo + 2.6 * m);
+    g.fillStyle = css("--surface-2"); g.globalAlpha = 0.6; { const x0 = Math.max(PL, xOf(w, t + 1)); g.fillRect(x0, top, xOf(w, now) - x0, bot - top); } g.globalAlpha = 1;
+    g.strokeStyle = css("--line"); g.lineWidth = 1; g.strokeRect(PL, top, w - PL - PR, bot - top);
+    if (up > 0 && lo < 0) { g.strokeStyle = css("--grid"); g.beginPath(); g.moveTo(PL, Y(0)); g.lineTo(w - PR, Y(0)); g.stroke(); }
+    g.fillStyle = css("--text-muted"); g.font = font(11); g.textAlign = "right"; g.textBaseline = "middle"; g.fillText("0", PL - 6, Y(0));
+    g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = css(k === "E" ? "--accent" : "--text-secondary"); g.font = font(13, "600"); g.fillText(name, PL, top - 8);
+    if (scene.id !== "none") { g.strokeStyle = css("--text-muted"); g.setLineDash([3, 4]); g.beginPath(); const c = (xOf(w, T0) + xOf(w, T0 + 1)) / 2; g.moveTo(c, top); g.lineTo(c, bot); g.stroke(); g.setLineDash([]); }
+    const s = a.filter(o => o.t <= t), col = css(k === "E" ? "--accent" : "--text-secondary"); if (!s.length) return;
+    g.fillStyle = col; g.globalAlpha = 0.16; g.beginPath(); s.forEach((o, i) => i ? g.lineTo(xOf(w, o.t + 1), Y(o.up)) : g.moveTo(xOf(w, o.t + 1), Y(o.up))); [...s].reverse().forEach(o => g.lineTo(xOf(w, o.t + 1), Y(o.lo))); g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); s.forEach((o, i) => i ? g.lineTo(xOf(w, o.t + 1), Y(o.s)) : g.moveTo(xOf(w, o.t + 1), Y(o.s))); g.stroke();
+    if (s.length === 1) { g.fillStyle = col; dot(g, xOf(w, s[0].t + 1), Y(s[0].s), 2.5); }
+    g.fillStyle = css("--s8"); for (const o of s) if (o.alarm) { const x = xOf(w, o.t + 1), y = Y(o.up) - 5; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x - 5.5, y); g.lineTo(x + 5.5, y); g.fill(); }
+    const n = s.filter(o => o.alarm).length; g.textAlign = "right"; g.font = font(12, n ? "600" : ""); g.fillStyle = css(n ? "--s8" : "--text-muted"); g.fillText(n ? `警報: 時刻 ${s.filter(o => o.alarm).map(o => o.t + 1).join("，")}` : "警報なし", w - PR, top - 8);
+  });
+  g.fillStyle = css("--text-muted"); g.font = font(11); g.textAlign = "center"; g.textBaseline = "top"; for (let i = 5; i <= T; i += 5) g.fillText(i, xOf(w, i), 3 * H - 4); g.textAlign = "right"; g.fillText("時刻", w - PR, 3 * H + 9); }
+function state() { const t = now - set.b + 1; $("state").innerHTML = !res ? "" : t > set.a ? `時刻 ${now} まで観測し，時刻 ${t} の得点が出た (${set.b - 1} 時刻の遅れ)．` : `得点を出すには，あと ${set.a + set.b - now} 時刻の観測が要る．`; }
+$("score").addEventListener("pointerdown", e => { if (!res) return; stop(); const c = $("score"), x = e.offsetX; now = Math.max(1, Math.min(T, Math.round((x - PL) / (c.offsetWidth - PL - PR) * T + 0.5))); draw(); });
+
+// ---------------------------------------------------------------- 操作 (共通の部品に渡す)
+const DEMO = { scenes: SCENES, unit: ["時刻", "step"], note: "得点の図を押すと，その時刻に移る．", current: () => scene && scene.id, set: setScene,
+  step() { if (res && now < T) now++; draw(); }, reset() { now = 1; acc = 0; wantEnd = false; draw(); }, advance, draw, recolor: legend,
+  finish() { if (res) now = T; else wantEnd = true; }, finished: () => !!res && now >= T };
+knobs(); legend();
+/* @common ui.js begin (原本は ox-quarto の demo/ui.js．ここは直さない) */
+// デモの共通の部品 (ui): 上の帯・キー・版面・頁送りの段．原本は ox-quarto の _quarto/demo/ui.js (写すのは _quarto/bin/oxq-demo-sync.py)．決まりは _quarto/demo/README.md
+// デモの側は，この前に const DEMO = { … } を用意する:
+//   scenes [{id, name}]   上の帯の左の並び (場面・問題)        current()  今の場面の id        set(id)  場面を選ぶ (最初の状態にする)
+//   step()  1 歩進めて描く    reset()  今の場面を最初から       advance(dt)  dt 秒 (速さを掛けた後) だけ進める．終わったら stop() を呼ぶ
+//   finished()  終わりまで進んだか      finish()  終わりまで一気に進める      draw()  描き直す
+//   省いてよいもの: unit 1 歩の呼び名 [和, 英]   note キーの欄に足す文   recolor()  明暗を替えたときに描く前にすること
+//                   onresize()  大きさが変わったときに描く前にすること   init(id)  最初の場面を選ぶとき set の代わりに呼ぶ
+function stop() { playing = false; $("play").textContent = tr("▶ 再生", "▶ play"); }
+function start() { if (playing) return; if (DEMO.finished()) DEMO.reset(); playing = true; last = performance.now(); $("play").textContent = tr("❚❚ 停止", "❚❚ pause"); requestAnimationFrame(loop); }
+function loop(now) { if (!playing) return; const dt = Math.min(0.05, (now - last) / 1000) * parseFloat($("speed").value); last = now;
+  DEMO.advance(dt); DEMO.draw(); if (playing) requestAnimationFrame(loop); }
+function resize() {              // 1280×720 の版面を窓に合わせて拡大・縮小する
+  const k = Math.min(innerWidth / 1280, innerHeight / 720);
+  $("app").style.transform = `translate(${(innerWidth - 1280 * k) / 2}px, ${(innerHeight - 720 * k) / 2}px) scale(${k})`;
+  SC = (window.devicePixelRatio || 1) * k;
+  for (const c of document.querySelectorAll("#panes canvas")) { c.width = Math.max(1, c.offsetWidth * SC); c.height = Math.max(1, c.offsetHeight * SC); }
+  if (DEMO.onresize) DEMO.onresize(); DEMO.draw();
+}
+const pick = id => { stop(); DEMO.set(id); markScene(); };
+function markScene() { document.querySelectorAll("#scenes button").forEach(b => b.classList.toggle("on", b.dataset.id === DEMO.current())); }
+const oneStep = () => { stop(); DEMO.step(); }, restart = () => { stop(); DEMO.reset(); };
+DEMO.scenes.forEach((s, i) => { const b = document.createElement("button"); b.textContent = (i + 1) + " " + s.name; b.dataset.id = s.id; b.onclick = () => pick(s.id); $("scenes").appendChild(b); });
+const UNIT = (DEMO.unit || ["歩", "step"])[LANG === "en" ? 1 : 0];
+$("stepb").textContent = tr("1 " + UNIT, UNIT); $("reset").textContent = tr("最初から", "reset"); $("lSpeed").textContent = tr("速さ", "speed"); $("themeBtn").textContent = tr("明暗", "light/dark");
+$("play").onclick = () => playing ? stop() : start(); $("stepb").onclick = oneStep; $("reset").onclick = restart;
+$("themeBtn").onclick = () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; if (DEMO.recolor) DEMO.recolor(); DEMO.draw(); };
+$("keys").textContent = tr(`空白: 再生・停止，→: 1 ${UNIT}，r: 最初から，1–${DEMO.scenes.length}: 場面．`, `space: play/pause, →: ${UNIT}, r: reset, 1–${DEMO.scenes.length}: scenes. `) + (DEMO.note || "");
+window.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === " ") { e.preventDefault(); playing ? stop() : start(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); oneStep(); }
+  else if (e.key === "r") restart();
+  else if (/^[1-9]$/.test(e.key) && DEMO.scenes[+e.key - 1]) pick(DEMO.scenes[+e.key - 1].id);
+});
+window.addEventListener("resize", resize);
+window.addEventListener("hashchange", () => location.reload());
+// 頁送りの段 (スライドの :steps t．embed-steps.js が window.demoSteps を使う)
+// 段 2k: 場面 k を最初の状態で出す，段 2k+1: 場面 k を再生する．戻るときは前の場面を終わりの状態で出す．場面の並びは scenes=a,b (無ければ mode)
+const STAGES = (HASH.get("scenes") || HASH.get("mode") || "").split(",").filter(id => DEMO.scenes.some(s => s.id === id));
+if (!STAGES.length) STAGES.push(DEMO.scenes[0].id);
+let stage = 0;
+function gotoStage(k, done) {
+  stop(); const id = STAGES[Math.floor(k / 2)]; stage = k;
+  if (DEMO.current() !== id) DEMO.set(id); else DEMO.reset();
+  markScene();
+  if (k % 2 === 1) { if (done) DEMO.finish(); else start(); }
+  DEMO.draw();
+}
+window.demoSteps = {
+  next() { if (stage + 1 >= 2 * STAGES.length) return false; gotoStage(stage + 1); return true; },
+  prev() { if (stage <= 0) return false; gotoStage(stage - 1, (stage - 1) % 2 === 1); return true; },
+  start() { gotoStage(0); }, end() { gotoStage(2 * STAGES.length - 1, true); },
+};
+(DEMO.init || DEMO.set)(STAGES[0]); markScene(); stop(); requestAnimationFrame(resize);
+if (HASH.has("autoplay")) { stage = 1; start(); }
+/* @common ui.js end */
+/* @common embed-steps.js begin (原本は ox-quarto の lib/embed-steps.js．ここは直さない) */
+/* embed-steps.js — デモ (html) の側: スライドに埋め込んだとき，スライドの頁送りで段を進める (2026-11-07)
+ *
+ * 使い方: デモの html の最後で読む (デモと一緒に置く．公開するデモが ox-quarto を指さないように写して使う)
+ *     <script src=embed-steps.js><\/script>    (この例は引用符なしで書く: デモの中に写したとき，公開の道具が参照と読まないように．2026-12-24)
+ *   デモは window.demoSteps = {next(), prev(), start(), end()} を用意する (next / prev は進めたら true，端なら false)．
+ *   スライドの側は #+begin_iframe :src "demo.html?embed" :steps t (_quarto/lib/iframe.lua と iframe-steps.html)．
+ *
+ * することは:
+ *   - 親 (スライド) から {channel: 'oxq-demo', type: 'step', dir} を受けたら ack を返して一段進め，進めなかったら {type: 'edge', dir} を返す
+ *     (親が頁を送る)．{type: 'enter', at: 'start' | 'end'} で最初か最後の段へ．読み込んだら {type: 'ready'}．
+ *   - 図の中をクリックしてキーの焦点がデモにあっても，→ ← (PageDown / PageUp，スペース) は同じ動き (端なら親に頁送りを頼む)．
+ *   - マウスがデモの外へ出たら，デモの焦点を外してキーの入力先を親 (スライド) に戻す (2026-12-03)．デモの中のボタンを押したあとも
+ *     space・→ で頁が送れる (:steps の無い iframe でも効く)．文字を打つ欄 (input の文字・数・textarea など) に焦点があるときは戻さない．
+ *   - ?embed で開いたときは <html> に class "embed" を付ける (帯やボタンを隠す CSS はデモの側で html.embed … と書く)．
+ *   - window.embedCaption(文) で図の上に一行の題の欄を出せる (段の題など．?embed のときだけ)．
+ * 埋め込まれていない (単独で開いた) ときは何もしない (embedCaption は何もしない関数)．
+ */
+(function () {
+  var CH = 'oxq-demo';
+  var embedded = window.parent && window.parent !== window;
+  var qp = new URLSearchParams(location.search);
+  var cap = null;
+  window.embedCaption = function (t) {
+    if (!qp.has('embed')) return;
+    if (!cap) {
+      var st = document.createElement('style');
+      st.textContent = 'html.embed .embed-cap { padding: 4px 14px 2px; font-size: 15px; font-weight: 600; opacity: 0.75;' +
+        ' white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }';
+      document.head.append(st);
+      cap = document.createElement('div'); cap.className = 'embed-cap';
+      document.body.prepend(cap);
+    }
+    cap.textContent = t || '';
+  };
+  if (qp.has('embed')) document.documentElement.classList.add('embed');
+  if (!embedded) return;
+  function api() { return window.demoSteps; }
+  function send(m) { m.channel = CH; try { parent.postMessage(m, '*'); } catch (e) {} }
+  function step(dir) {
+    var a = api(); if (!a) return;
+    var moved = dir === 'next' ? a.next() : a.prev();
+    if (!moved) send({ type: 'edge', dir: dir });
+  }
+  addEventListener('message', function (e) {
+    var d = e.data; if (!d || d.channel !== CH || e.source !== parent) return;
+    var a = api(); if (!a) return;
+    if (d.type === 'step') { send({ type: 'ack' }); step(d.dir); }
+    else if (d.type === 'enter') { if (d.at === 'end') a.end(); else a.start(); }
+  });
+  addEventListener('keydown', function (e) {
+    if (!api()) return;
+    if (e.target && e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    var k = e.key, dir = null;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') dir = 'next';
+    else if (k === 'ArrowLeft' || k === 'PageUp') dir = 'prev';
+    if (!dir) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    step(dir);
+  }, true);
+  // マウスがデモの外へ出たら入力先を親へ (文字を打つ欄にいるときは除く)
+  var TYPING = /^(text|search|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
+  function typing(el) {
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && TYPING.test((el.type || 'text').toLowerCase());
+  }
+  document.documentElement.addEventListener('mouseleave', function () {
+    var el = document.activeElement;
+    if (typing(el)) return;
+    try { if (el && el !== document.body && el.blur) el.blur(); } catch (e) {}
+    try { window.blur(); } catch (e) {}
+    try { parent.focus(); } catch (e) {}
+  });
+  if (document.readyState === 'complete') send({ type: 'ready' });
+  else addEventListener('load', function () { send({ type: 'ready' }); });
+})();
+/* @common embed-steps.js end */
+</script>
+</body>
+</html>

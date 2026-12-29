@@ -1,0 +1,31 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: 変化点検知
+subtitle: データの集まりの時系列から分布の変化を見つける
+kind: intro
+lang: ja
+ai_assisted: true
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: '各時刻の観測が 1 つの値でなくデータの集まりである時系列から，背後の分布が変わる時点を見つける． 分布の間の距離で集まりを距離空間に置き，距離だけから計算できる情報量で変化の度合いを測り， ベイジアンブートストラップの信頼区間で警報を出すかを決める．
+
+  '
+paper:
+  doi: 10.1109/TKDE.2015.2426693
+  cite: Koshijima, Hino, Murata (2015) IEEE TKDE
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: slide/
+  label: スライド
+- kind: handout
+  path: slide/change-point-handout.pdf
+  label: 配布用 PDF
+- kind: demo
+  path: demo/bags.html
+  label: 塊から輪へ (集まりの時系列の変化点)
+id: change-point
+updated: 2026-12-29
