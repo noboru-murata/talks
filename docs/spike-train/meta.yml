@@ -36,5 +36,8 @@ items:
 - kind: demo
   path: demo/network-estimation.html
   label: 33 個の細胞の結合の推定
+- kind: slides
+  path: slide/spike-train-beamer-en.pdf
+  label: 元の英語のスライド (beamer，PDF)
 id: spike-train
-updated: 2026-12-29
+updated: 2026-12-30
