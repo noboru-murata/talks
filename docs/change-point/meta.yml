@@ -7,7 +7,7 @@ ai_assisted: true
 authors:
 - name: 村田 昇
   affiliation: 早稲田大学
-abstract: '各時刻の観測が 1 つの値でなくデータの集まりである時系列から，背後の分布が変わる時点を見つける． 分布の間の距離で集まりを距離空間に置き，距離だけから計算できる情報量で変化の度合いを測り， ベイジアンブートストラップの信頼区間で警報を出すかを決める．
+abstract: '各時刻の観測が 1 つの値でなくデータの集まりである時系列から，背後の分布が変わる時点を見つける． 分布の間の距離で集まりを距離空間に置き，距離だけから計算できる情報量で変化の度合いを測り， ベイジアンブートストラップの信頼区間で警報を出すかを決める． 元になった英語のスライドも添えた (PDF の 45 頁目の平均と分散の式と，46 頁目の区間の比べ方の誤りは，日本語版で直した)．
 
   '
 paper:
@@ -24,8 +24,17 @@ items:
 - kind: handout
   path: slide/change-point-handout.pdf
   label: 配布用 PDF
+- kind: report
+  path: companion/
+  label: 解説
+- kind: report-pdf
+  path: companion/change-point-companion.pdf
+  label: 解説 (PDF)
 - kind: demo
   path: demo/bags.html
   label: 塊から輪へ (集まりの時系列の変化点)
+- kind: slides
+  path: slide/change-point-beamer-en.pdf
+  label: 元の英語のスライド (beamer，PDF)
 id: change-point
-updated: 2026-12-29
+updated: 2026-12-30
