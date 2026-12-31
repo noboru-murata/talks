@@ -1,0 +1,34 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: レーティングの幾何学
+subtitle: Bradley-Terry モデルと em アルゴリズム
+kind: intro
+lang: ja
+ai_assisted: true
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: '対戦や比較の結果から強さや好みを推定する Bradley-Terry モデルを，確率単体の幾何学で見直す． 2 者の比較は多項分布の不完全な観測，つまり確率単体の中の平坦な部分空間になり， 強さの推定は射影を繰り返す em アルゴリズムになる．
+
+  '
+paper:
+  doi: 10.1162/NECO_a_00129
+  cite: Fujimoto, Hino, Murata (2011) Neural Computation
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: slide/
+  label: スライド
+- kind: handout
+  path: slide/geometric-rating-handout.pdf
+  label: 配布用 PDF
+- kind: demo
+  path: demo/em-simplex.html
+  label: 確率単体の上の em アルゴリズム
+- kind: slides
+  path: slide/geometric-rating-beamer-en.pdf
+  label: 元の英語のスライド (beamer，PDF)
+id: geometric-rating
+updated: 2026-12-31
