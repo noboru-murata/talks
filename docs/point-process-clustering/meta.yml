@@ -1,0 +1,37 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: 同時に活動する点過程のグループ化
+subtitle: カルシウムイメージングから細胞集成体を探す
+kind: intro
+lang: ja
+ai_assisted: true
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: '多数のニューロンの活動を同時に計測したデータから，同時に活動するニューロングループを推定する方法を紹介する． 非負値行列因子分解でグループと活動の時系列に分解し，バギングとモデル平均によって， 2 つのニューロンが同じグループに推定される割合を求めてからクラスタリングを行う．人工データと，睡眠時・覚醒時のマウスのデータに適用する．
+
+  '
+paper:
+  doi: 10.1016/j.neunet.2022.01.023
+  cite: Nagayama, Aritake, Hino, Kanda, Miyazaki, Yanagisawa, Akaho, Murata (2022) Neural Networks
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: slide/
+  label: スライド
+- kind: handout
+  path: slide/point-process-clustering-handout.pdf
+  label: 配布用 PDF
+- kind: report
+  path: companion/
+  label: 解説
+- kind: report-pdf
+  path: companion/point-process-clustering-companion.pdf
+  label: 解説 (PDF)
+- kind: demo
+  path: demo/nmf-groups.html
+  label: NMF によるグループ化
+id: point-process-clustering
+updated: 2026-12-31
