@@ -1,0 +1,40 @@
+# 主題の情報．講演の原本の meta.yml から publish.mk (make publish) が作る．
+title: ブースティングの幾何学
+subtitle: 弱い学習器をどう束ねて強くするのか
+kind: intro
+lang: ja
+ai_assisted: true
+authors:
+- name: 村田 昇
+  affiliation: 早稲田大学
+abstract: '弱い学習器を重み付きの多数決で強くするブースティングを，確率分布の空間の幾何として解説する． 凸関数から定まる Bregman ダイバージェンスの下で，学習器を選ぶことは標本の分布に近づく方向を選ぶことに， 信頼度を決めることは射影に対応し，Pythagoras の関係から，更新のたびに進んだ分だけ標本の分布に近づくことがわかる． 2 次元の例題をデモで 1 回ずつ進め，ラベルに誤りがある場合の凸関数の選び方と，勾配ブースティングとの関係にも触れる．
+
+  '
+paper:
+  doi: 10.1162/089976604323057452
+  cite: Murata, Takenouchi, Kanamori, Eguchi (2004) Neural Computation
+license: CC-BY-NC-4.0
+publish:
+  notes: false
+  figures_cleared: true
+items:
+- kind: slides
+  path: slide/
+  label: スライド
+- kind: handout
+  path: slide/geometric-boost-handout.pdf
+  label: 配布用 PDF
+- kind: report
+  path: companion/
+  label: 解説
+- kind: report-pdf
+  path: companion/geometric-boost-companion.pdf
+  label: 解説 (PDF)
+- kind: demo
+  path: demo/boosting.html
+  label: ブースティングを 1 回ずつ進める
+- kind: slides
+  path: slide/geometric-boost-beamer-en.pdf
+  label: 元の英語のスライド (beamer，PDF)
+id: geometric-boost
+updated: 2026-12-31
