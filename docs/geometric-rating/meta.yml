@@ -24,6 +24,12 @@ items:
 - kind: handout
   path: slide/geometric-rating-handout.pdf
   label: 配布用 PDF
+- kind: report
+  path: companion/
+  label: 解説
+- kind: report-pdf
+  path: companion/geometric-rating-companion.pdf
+  label: 解説 (PDF)
 - kind: demo
   path: demo/em-simplex.html
   label: 確率単体の上の em アルゴリズム

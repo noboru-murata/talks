@@ -163,7 +163,7 @@ const CYC = [9 / 12, 8 / 13, 7 / 13], CON = [0.6, 2 / 3, 0.25];      // CON: 強
 const SCENES = [
   { id: "cycle", name: tr("三すくみ", "cycle"), al: CYC, runs: ["em"], cap: tr("3 本の線は 1 点で交わらない．橙の点: 今の推定値からの e-射影．その平均 (m-射影) が次の推定値．", "The three lines do not meet.") },
   { id: "consistent", name: tr("食い違いが無い", "consistent"), al: CON, runs: ["em"], cap: tr("3 本の線が 1 点で交わる作った例．推定値はその点に近づき，損失は 0 に近づく．", "The lines meet at one point.") },
-  { id: "compare", name: tr("普通の推定と比べる", "compare"), al: CYC, runs: ["em", "mm"], cap: tr("同じ出発点から 2 つの方法で推定する．着く先も，近づく速さも違う．", "Two methods from the same start.") },
+  { id: "compare", name: tr("普通の推定と比べる", "compare"), al: CYC, runs: ["em", "mm"], cap: tr("同じ出発点から 二つの方法で推定する．着く先も，近づく速さも違う．", "Two methods from the same start.") },
 ];
 // ---------------------------------------------------------------- 場面の状態．1 歩 = 射影と平均．ph: 0 点だけ，1 射影を見せている
 let scene = null, st = null, acc = 0;
